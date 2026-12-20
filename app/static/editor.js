@@ -23,6 +23,8 @@
   const VIEW_SAVE_MS = 5000; // after only a zoom or scroll
   const RETRY_MS = 10000; // after a save that failed
   const DRAFT_MS = 400; // how often, at most, the local draft is rewritten while editing
+  const OUTSIDE = -2; // in a clip: a cell that wasn't selected, so pasting leaves it alone
+  const CLIPBOARD_KEY = "crossstitched:clipboard";
 
   // Pure helpers, exposed on window.CrossStitchedEditor for testing.
 
@@ -40,6 +42,85 @@
     const [r, g, b] = hexToRgb(hex);
     const luminance = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
     return luminance > 0.179 ? "#000000" : "#FFFFFF";
+  }
+
+  /** sRGB hex to CIELAB (D65), as scikit-image does on the server. */
+  function hexToLab(hex) {
+    const lin = (c) => {
+      const v = c / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    };
+    const [r, g, b] = hexToRgb(hex).map(lin);
+    const x = (0.412453 * r + 0.35758 * g + 0.180423 * b) / 0.95047;
+    const y = 0.212671 * r + 0.71516 * g + 0.072169 * b;
+    const z = (0.019334 * r + 0.119193 * g + 0.950227 * b) / 1.08883;
+    const f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+    return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))];
+  }
+
+  /** CIEDE2000 colour difference, the app's one way of judging which thread is nearest. */
+  function deltaE2000([L1, a1, b1], [L2, a2, b2]) {
+    const rad = Math.PI / 180;
+    const C1 = Math.hypot(a1, b1);
+    const C2 = Math.hypot(a2, b2);
+    const Cbar7 = ((C1 + C2) / 2) ** 7;
+    const G = 0.5 * (1 - Math.sqrt(Cbar7 / (Cbar7 + 25 ** 7)));
+    const a1p = (1 + G) * a1;
+    const a2p = (1 + G) * a2;
+    const C1p = Math.hypot(a1p, b1);
+    const C2p = Math.hypot(a2p, b2);
+    const hue = (b, a) => {
+      if (a === 0 && b === 0) return 0;
+      const h = Math.atan2(b, a) / rad;
+      return h < 0 ? h + 360 : h;
+    };
+    const h1p = hue(b1, a1p);
+    const h2p = hue(b2, a2p);
+    const dLp = L2 - L1;
+    const dCp = C2p - C1p;
+    let dhp = 0;
+    if (C1p * C2p !== 0) {
+      dhp = h2p - h1p;
+      if (dhp > 180) dhp -= 360;
+      else if (dhp < -180) dhp += 360;
+    }
+    const dHp = 2 * Math.sqrt(C1p * C2p) * Math.sin((dhp / 2) * rad);
+    const Lbp = (L1 + L2) / 2;
+    const Cbp = (C1p + C2p) / 2;
+    let hbp = h1p + h2p;
+    if (C1p * C2p !== 0) {
+      if (Math.abs(h1p - h2p) <= 180) hbp /= 2;
+      else hbp = h1p + h2p < 360 ? (hbp + 360) / 2 : (hbp - 360) / 2;
+    }
+    const T =
+      1 -
+      0.17 * Math.cos((hbp - 30) * rad) +
+      0.24 * Math.cos(2 * hbp * rad) +
+      0.32 * Math.cos((3 * hbp + 6) * rad) -
+      0.2 * Math.cos((4 * hbp - 63) * rad);
+    const dTheta = 30 * Math.exp(-(((hbp - 275) / 25) ** 2));
+    const Cbp7 = Cbp ** 7;
+    const Rc = 2 * Math.sqrt(Cbp7 / (Cbp7 + 25 ** 7));
+    const Sl = 1 + (0.015 * (Lbp - 50) ** 2) / Math.sqrt(20 + (Lbp - 50) ** 2);
+    const Sc = 1 + 0.045 * Cbp;
+    const Sh = 1 + 0.015 * Cbp * T;
+    const Rt = -Math.sin(2 * dTheta * rad) * Rc;
+    return Math.sqrt(
+      (dLp / Sl) ** 2 + (dCp / Sc) ** 2 + (dHp / Sh) ** 2 + Rt * (dCp / Sc) * (dHp / Sh),
+    );
+  }
+
+  /** The cells of a clip flipped left to right (`h`) or top to bottom. */
+  function flipClip(clip, horizontal) {
+    const { w, h } = clip;
+    const cells = new Int16Array(w * h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const from = horizontal ? y * w + (w - 1 - x) : (h - 1 - y) * w + x;
+        cells[y * w + x] = clip.cells[from];
+      }
+    }
+    return { ...clip, cells };
   }
 
   /** Cell indices under a square brush of `size` stitches centred on (x, y), clipped to the grid. */
@@ -154,6 +235,13 @@
       this.renderQueued = false;
       this.countsDirty = true;
       this.highlight = null;
+      this.selection = null; // Uint8Array, 1 for each selected cell
+      this.selBounds = null; // {x0, y0, x1, y1}, x1 and y1 exclusive
+      this.selDrag = null; // a rectangle being dragged out
+      this.floating = null; // a clip being placed: {clip, x, y, ax, ay, lifted}
+      this.pasteErases = false;
+      this.messageEl = root.querySelector("[data-message]");
+      this.clipAvailable = false; // set once the clipboard is known to hold something
       this.data = JSON.parse(root.querySelector("[data-editor-data]").textContent);
       this.owned = this.data.owned ? new Set(this.data.owned) : null;
     }
@@ -195,6 +283,7 @@
         this.photo.src = source;
       }
 
+      this.clipAvailable = !!this.readClipboard();
       this.bindControls();
       this.resize();
       if (doc.view) {
@@ -298,6 +387,11 @@
 
     /** Steps are undone strictly in reverse, so a removed thread is back before its stitches. */
     applyStep(step, which) {
+      if (step.kind === "group") {
+        const steps = which === "before" ? [...step.steps].reverse() : step.steps;
+        for (const s of steps) this.applyStep(s, which);
+        return;
+      }
       if (step.kind === "thread") {
         this.setRemoved(step.index, step[which]);
         return;
@@ -307,6 +401,7 @@
     }
 
     undo() {
+      if (this.floating) this.cancelFloating();
       if (this.stroke) this.endStroke();
       const step = this.undoStack.pop();
       if (!step) return;
@@ -424,13 +519,24 @@
         this.setColour(existing);
         return;
       }
-      if (this.activeThreads() >= this.data.maxThreads) return;
+      const added = this.ensureThread(shade);
+      if (!added) return;
+      this.pushStep(added.step);
+      this.setColour(added.index);
+    }
+
+    /** The thread's index, adding it if need be. Returns {index, step} (step null if it was
+     * already in), or null when the pattern is at its thread limit. Pushes no undo step. */
+    ensureThread(shade) {
+      const existing = this.palette.findIndex((t) => t.dmc === shade.dmc);
+      if (existing >= 0 && !this.palette[existing].removed) return { index: existing, step: null };
+      if (this.activeThreads() >= this.data.maxThreads) return null;
       let i = existing;
       if (i < 0) {
         // Symbols of removed threads stay taken, so undo can never cause a clash.
         const taken = new Set(this.palette.map((t) => t.symbol));
         const symbol = this.data.symbols.find((s) => !taken.has(s));
-        if (!symbol) return;
+        if (!symbol) return null;
         this.palette.push(this.makeThread({ ...shade, symbol }));
         this.counts.push(0);
         i = this.palette.length - 1;
@@ -438,8 +544,7 @@
         this.addRow(i);
       }
       this.setRemoved(i, false);
-      this.pushStep({ kind: "thread", index: i, before: true, after: false });
-      this.setColour(i);
+      return { index: i, step: { kind: "thread", index: i, before: true, after: false } };
     }
 
     removeThread(i) {
@@ -615,6 +720,8 @@
     }
 
     setTool(tool) {
+      if (tool !== "select" && this.floating) this.cancelFloating();
+      if (tool !== "select") this.selDrag = null;
       this.tool = tool;
       this.updateControls();
       this.requestRender();
@@ -805,6 +912,8 @@
       ctx.strokeRect(gx(0) - 0.5, gy(0) - 0.5, gx(this.w) - gx(0) + 1, gy(this.h) - gy(0) + 1);
 
       this.drawBrush(gx, gy);
+      this.drawSelection(gx, gy);
+      this.drawFloating(gx, gy);
     }
 
     drawSymbols(x0, y0, x1, y1, gx, gy, symbolsOnly) {
@@ -871,6 +980,18 @@
         return el;
       };
       on("undo", "click", () => this.undo());
+      on("sel-copy", "click", () => this.copySelection());
+      on("sel-cut", "click", () => this.cutSelection());
+      on("sel-delete", "click", () => this.deleteSelection());
+      on("sel-paste", "click", () => this.startPaste());
+      on("sel-flip-h", "click", () => this.flipFloating(true));
+      on("sel-flip-v", "click", () => this.flipFloating(false));
+      on("sel-place", "click", () => this.placeFloating());
+      on("sel-cancel", "click", () => this.cancelFloating());
+      on("paste-erases", "change", (e) => {
+        this.pasteErases = e.target.checked;
+        this.requestRender();
+      });
       on("add-thread", "click", () => this.openAddDialog());
       on("redo", "click", () => this.redo());
       on("save", "click", () => this.save());
@@ -975,6 +1096,16 @@
       set("zoom-out", "disabled", this.zoom <= MIN_ZOOM + 1e-9);
       set("zoom-in", "disabled", this.zoom >= MAX_ZOOM - 1e-9);
       set("zoom-level", "textContent", `${Math.round(this.zoom * 100)}%`);
+      const hasSel = !!this.selection;
+      const selBar = root.querySelector("[data-selection-bar]");
+      if (selBar) selBar.hidden = this.tool !== "select" && !this.floating;
+      set("sel-copy", "disabled", !hasSel || !!this.floating);
+      set("sel-cut", "disabled", !hasSel || !!this.floating);
+      set("sel-delete", "disabled", !hasSel || !!this.floating);
+      set("sel-paste", "disabled", !this.clipAvailable || !!this.floating);
+      for (const n of ["sel-flip-h", "sel-flip-v", "sel-place", "sel-cancel"]) {
+        set(n, "disabled", !this.floating);
+      }
       const current = this.colour >= 0 ? this.palette[this.colour] : null;
       set("current", "textContent", current ? `${current.dmc} ${current.name}` : "None");
       this.updateCursor();
@@ -1006,6 +1137,7 @@
       if (this.gesture?.kind === "pan") cursor = "grabbing";
       else if (this.spaceDown) cursor = "grab";
       else if (this.tool === "picker" || this.tool === "fill") cursor = "cell";
+      else if (this.floating) cursor = "move";
       this.canvas.style.cursor = cursor;
     }
 
@@ -1060,7 +1192,12 @@
         return;
       }
       if (e.button !== 0) return;
-      if (this.startTool(this.cellAt(e.clientX, e.clientY))) this.drawing = e.pointerId;
+      const cell = this.cellAt(e.clientX, e.clientY);
+      if (this.tool === "select" || this.floating) {
+        if (this.selectDown(cell, e)) this.drawing = e.pointerId;
+        return;
+      }
+      if (this.startTool(cell)) this.drawing = e.pointerId;
     }
 
     onPointerMove(e) {
@@ -1087,7 +1224,9 @@
         return;
       }
       const c = this.cellAt(e.clientX, e.clientY);
-      if (this.drawing === e.pointerId && this.stroke) {
+      if (this.tool === "select" || this.floating) {
+        this.selectMove(c, e, this.drawing === e.pointerId);
+      } else if (this.drawing === e.pointerId && this.stroke) {
         const samples = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
         for (const s of samples.length ? samples : [e]) {
           this.continueStroke(this.cellAt(s.clientX, s.clientY));
@@ -1104,7 +1243,8 @@
       this.pointers.delete(e.pointerId);
       if (this.drawing === e.pointerId) {
         this.drawing = null;
-        this.endStroke();
+        if (this.tool === "select" || this.floating) this.selectUp(this.cellAt(e.clientX, e.clientY));
+        else this.endStroke();
       }
       if (this.gesture && (this.gesture.kind === "pan" || this.pointers.size < 2)) {
         // Lifting one finger of a pinch ends it; the other finger does not start painting.
@@ -1165,18 +1305,45 @@
         this.redo();
         return;
       }
-      if (mod || e.altKey) return;
-
-      if (e.key === " ") {
-        if (t.tagName === "BUTTON" && t.dataset.control === "compare") return;
+      if (mod && !e.altKey && ["a", "c", "x", "v"].includes(key)) {
         e.preventDefault();
-        if (!this.spaceDown) {
-          this.spaceDown = true;
-          this.updateCursor();
-        }
+        if (key === "a") this.selectAll();
+        else if (key === "c") this.copySelection();
+        else if (key === "x") this.cutSelection();
+        else this.startPaste();
         return;
       }
-      const tools = { p: "paint", e: "erase", f: "fill", i: "picker" };
+      if (mod || e.altKey) return;
+
+      if (this.floating) {
+        const step = e.shiftKey ? 10 : 1;
+        const moves = { arrowleft: [-step, 0], arrowright: [step, 0], arrowup: [0, -step], arrowdown: [0, step] };
+        if (moves[key]) this.nudgeFloating(...moves[key]);
+        else if (key === "enter") this.placeFloating();
+        else if (key === "escape") this.cancelFloating();
+        else if (key === "h") this.flipFloating(true);
+        else if (key === "v") this.flipFloating(false);
+        else if (key === " ") return this.onSpace(e, t);
+        else return;
+        e.preventDefault();
+        return;
+      }
+      if (this.selection && (key === "delete" || key === "backspace")) {
+        e.preventDefault();
+        this.deleteSelection();
+        return;
+      }
+      if (key === "escape" && (this.selection || this.selDrag)) {
+        e.preventDefault();
+        this.clearSelection();
+        return;
+      }
+
+      if (e.key === " ") {
+        this.onSpace(e, t);
+        return;
+      }
+      const tools = { p: "paint", e: "erase", f: "fill", i: "picker", s: "select" };
       if (tools[key]) this.setTool(tools[key]);
       else if (["1", "2", "3"].includes(key)) this.setBrush(Number(key));
       else if (key === "+" || key === "=") this.zoomBy(ZOOM_STEP);
@@ -1191,6 +1358,15 @@
       e.preventDefault();
     }
 
+    onSpace(e, target) {
+      if (target.tagName === "BUTTON" && target.dataset.control === "compare") return;
+      e.preventDefault();
+      if (!this.spaceDown) {
+        this.spaceDown = true;
+        this.updateCursor();
+      }
+    }
+
     onKeyUp(e) {
       if (e.key === " ") {
         this.spaceDown = false;
@@ -1198,6 +1374,509 @@
       } else if (e.key.toLowerCase() === "c") {
         this.setComparing(false);
       }
+    }
+
+    // Selection, copy and paste
+
+    say(text) {
+      if (this.messageEl) this.messageEl.textContent = text;
+    }
+
+    clampCell(c) {
+      return { x: clamp(c.x, 0, this.w - 1), y: clamp(c.y, 0, this.h - 1) };
+    }
+
+    selectRect(x0, y0, x1, y1, add) {
+      if (!add || !this.selection) {
+        this.selection = new Uint8Array(this.w * this.h);
+        this.selBounds = null;
+      }
+      for (let y = y0; y < y1; y++) this.selection.fill(1, y * this.w + x0, y * this.w + x1);
+      const b = this.selBounds;
+      this.selBounds = b
+        ? { x0: Math.min(b.x0, x0), y0: Math.min(b.y0, y0), x1: Math.max(b.x1, x1), y1: Math.max(b.y1, y1) }
+        : { x0, y0, x1, y1 };
+      this.selectionChanged();
+    }
+
+    selectAll() {
+      if (this.floating) return;
+      this.setTool("select");
+      this.selectRect(0, 0, this.w, this.h, false);
+    }
+
+    clearSelection() {
+      this.selection = null;
+      this.selBounds = null;
+      this.selDrag = null;
+      this.selectionChanged();
+    }
+
+    selectionChanged() {
+      const b = this.selBounds;
+      if (b) {
+        let n = 0;
+        for (const v of this.selection) n += v;
+        this.say(`${b.x1 - b.x0} × ${b.y1 - b.y0} selected (${n.toLocaleString("en-GB")} squares)`);
+      } else {
+        this.say("");
+      }
+      this.updateControls();
+      this.requestRender();
+    }
+
+    isSelected(c) {
+      return !!this.selection && this.inGrid(c) && this.selection[c.y * this.w + c.x] === 1;
+    }
+
+    /** The selected cells as a clip. With `local`, cells hold palette indices (for moving
+     * within this pattern); otherwise indices into the clip's own list of threads. */
+    clipFromSelection(local) {
+      const { x0, y0, x1, y1 } = this.selBounds;
+      const w = x1 - x0;
+      const h = y1 - y0;
+      const cells = new Int16Array(w * h).fill(OUTSIDE);
+      const threads = [];
+      const index = new Map();
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = (y0 + y) * this.w + (x0 + x);
+          if (!this.selection[i]) continue;
+          let v = this.cells[i];
+          if (v >= 0 && !local) {
+            if (!index.has(v)) {
+              const t = this.palette[v];
+              index.set(v, threads.length);
+              threads.push({ dmc: t.dmc, name: t.name, hex: t.hex });
+            }
+            v = index.get(v);
+          }
+          cells[y * w + x] = v;
+        }
+      }
+      return { w, h, cells, threads, x: x0, y: y0, local: !!local };
+    }
+
+    readClipboard() {
+      try {
+        const raw = sessionStorage.getItem(CLIPBOARD_KEY);
+        if (!raw) return null;
+        const c = JSON.parse(raw);
+        return { ...c, cells: Int16Array.from(c.cells) };
+      } catch {
+        return null;
+      }
+    }
+
+    copySelection() {
+      if (!this.selection || this.floating) return false;
+      const clip = this.clipFromSelection(false);
+      let stitches = 0;
+      for (const v of clip.cells) if (v >= 0) stitches++;
+      try {
+        sessionStorage.setItem(
+          CLIPBOARD_KEY,
+          JSON.stringify({ ...clip, cells: Array.from(clip.cells), from: this.url }),
+        );
+      } catch {
+        this.say("The browser wouldn't keep the copy; try a smaller selection.");
+        return false;
+      }
+      this.clipAvailable = true;
+      this.say(`Copied ${clip.w} × ${clip.h} (${stitches.toLocaleString("en-GB")} stitches).`);
+      this.updateControls();
+      return true;
+    }
+
+    /** Every selected cell emptied, as one undo step. */
+    clearSelectedCells() {
+      this.beginStroke();
+      for (let i = 0; i < this.selection.length; i++) {
+        if (this.selection[i]) this.setCell(i, NO_STITCH);
+      }
+      this.endStroke();
+    }
+
+    cutSelection() {
+      if (!this.copySelection()) return;
+      this.clearSelectedCells();
+    }
+
+    deleteSelection() {
+      if (!this.selection || this.floating) return;
+      this.clearSelectedCells();
+    }
+
+    startPaste() {
+      const clip = this.readClipboard();
+      if (!clip || this.floating) return;
+      this.setTool("select");
+      // Same place it came from, if it's this pattern and it still fits; else top left of view.
+      let x = clip.x;
+      let y = clip.y;
+      if (clip.from !== this.url || x + clip.w > this.w || y + clip.h > this.h) {
+        const size = this.cellCss();
+        x = clamp(Math.floor(-this.ox / size) + 1, 0, Math.max(0, this.w - clip.w));
+        y = clamp(Math.floor(-this.oy / size) + 1, 0, Math.max(0, this.h - clip.h));
+      }
+      this.floating = {
+        clip,
+        x,
+        y,
+        ax: Math.floor(clip.w / 2),
+        ay: Math.floor(clip.h / 2),
+        lifted: false,
+      };
+      this.say("Click or press Enter to place. Arrows nudge, H and V flip, Esc cancels.");
+      this.updateControls();
+      this.requestRender();
+    }
+
+    /** Lift the selection to move it: its cells are emptied now, inside the step that places it. */
+    liftSelection(grab) {
+      const clip = this.clipFromSelection(true);
+      this.beginStroke();
+      for (let i = 0; i < this.selection.length; i++) {
+        if (this.selection[i]) this.setCell(i, NO_STITCH);
+      }
+      this.floating = { clip, x: clip.x, y: clip.y, ax: grab.x - clip.x, ay: grab.y - clip.y, lifted: true };
+      this.selection = null;
+      this.selBounds = null;
+      this.updateControls();
+      this.requestRender();
+    }
+
+    moveFloatingTo(c) {
+      const f = this.floating;
+      const x = c.x - f.ax;
+      const y = c.y - f.ay;
+      if (x === f.x && y === f.y) return;
+      f.x = x;
+      f.y = y;
+      this.requestRender();
+    }
+
+    nudgeFloating(dx, dy) {
+      const f = this.floating;
+      // Keep at least one cell on the grid so it can't be lost off the edge.
+      f.x = clamp(f.x + dx, 1 - f.clip.w, this.w - 1);
+      f.y = clamp(f.y + dy, 1 - f.clip.h, this.h - 1);
+      this.requestRender();
+    }
+
+    flipFloating(horizontal) {
+      const f = this.floating;
+      if (!f) return;
+      f.clip = flipClip(f.clip, horizontal);
+      if (horizontal) f.ax = f.clip.w - 1 - f.ax;
+      else f.ay = f.clip.h - 1 - f.ay;
+      this.requestRender();
+    }
+
+    cancelFloating() {
+      const f = this.floating;
+      if (!f) return;
+      this.floating = null;
+      if (f.lifted) {
+        // Put the stitches back where they were and select them again.
+        this.cancelStroke();
+        this.selectClipCells(f.clip, f.clip.x, f.clip.y);
+      }
+      this.say("");
+      this.updateControls();
+      this.requestRender();
+    }
+
+    selectClipCells(clip, x, y) {
+      this.selection = new Uint8Array(this.w * this.h);
+      let bounds = null;
+      for (let cy = 0; cy < clip.h; cy++) {
+        for (let cx = 0; cx < clip.w; cx++) {
+          const tx = x + cx;
+          const ty = y + cy;
+          if (clip.cells[cy * clip.w + cx] === OUTSIDE || tx < 0 || ty < 0 || tx >= this.w || ty >= this.h) continue;
+          this.selection[ty * this.w + tx] = 1;
+          bounds = bounds
+            ? { x0: Math.min(bounds.x0, tx), y0: Math.min(bounds.y0, ty), x1: Math.max(bounds.x1, tx + 1), y1: Math.max(bounds.y1, ty + 1) }
+            : { x0: tx, y0: ty, x1: tx + 1, y1: ty + 1 };
+        }
+      }
+      this.selBounds = bounds;
+      if (!bounds) this.selection = null;
+    }
+
+    /** Threads to use for a pasted clip: the same DMC if the pattern has it or she owns it,
+     * else the nearest owned thread (CIEDE2000). Returns {map, steps, notes}. */
+    mapClipThreads(clip) {
+      const map = new Int16Array(clip.threads.length);
+      const steps = [];
+      const notes = [];
+      const shades = this.data.addable;
+      const owned = (dmc) => this.owned === null || this.owned.has(dmc);
+      const nearestIn = (hex, list) => {
+        const lab = hexToLab(hex);
+        let best = null;
+        let bestD = Infinity;
+        for (const item of list) {
+          const d = deltaE2000(lab, item.lab || (item.lab = hexToLab(item.hex)));
+          if (d < bestD) {
+            bestD = d;
+            best = item;
+          }
+        }
+        return best;
+      };
+      const activeList = () =>
+        this.palette.map((t, i) => ({ i, hex: t.hex, dmc: t.dmc })).filter((t) => !this.palette[t.i].removed);
+      clip.threads.forEach((t, k) => {
+        // Already in this pattern: always fine, owned or not.
+        const here = this.palette.findIndex((p) => p.dmc === t.dmc && !p.removed);
+        if (here >= 0) {
+          map[k] = here;
+          return;
+        }
+        let shade = null;
+        if (owned(t.dmc)) shade = shades.find((s) => s.dmc === t.dmc) || t;
+        else {
+          shade = nearestIn(t.hex, shades);
+          if (shade) notes.push(`DMC ${t.dmc} isn't in your inventory, so DMC ${shade.dmc} was used.`);
+        }
+        const inPattern = shade && this.palette.findIndex((p) => p.dmc === shade.dmc && !p.removed);
+        if (shade && inPattern >= 0) {
+          map[k] = inPattern;
+          return;
+        }
+        const added = shade && this.ensureThread(shade);
+        if (added) {
+          map[k] = added.index;
+          if (added.step) steps.push(added.step);
+          return;
+        }
+        // At the thread limit (or nothing owned): the nearest thread already in the pattern.
+        const near = nearestIn(t.hex, activeList());
+        map[k] = near ? near.i : NO_STITCH;
+        if (near) {
+          notes.push(`No room for DMC ${shade ? shade.dmc : t.dmc} (60 threads at most), so DMC ${near.dmc} was used.`);
+        }
+      });
+      return { map, steps, notes };
+    }
+
+    placeFloating() {
+      const f = this.floating;
+      if (!f) return;
+      const { clip } = f;
+      let mapping = { map: null, steps: [], notes: [] };
+      if (!f.lifted) {
+        mapping = this.mapClipThreads(clip);
+        this.beginStroke();
+      }
+      let dropped = 0;
+      for (let cy = 0; cy < clip.h; cy++) {
+        for (let cx = 0; cx < clip.w; cx++) {
+          const v = clip.cells[cy * clip.w + cx];
+          if (v === OUTSIDE) continue;
+          const tx = f.x + cx;
+          const ty = f.y + cy;
+          if (tx < 0 || ty < 0 || tx >= this.w || ty >= this.h) {
+            if (v >= 0) dropped++;
+            continue;
+          }
+          const i = ty * this.w + tx;
+          if (v === NO_STITCH) {
+            if (this.pasteErases) this.setCell(i, NO_STITCH);
+          } else {
+            this.setCell(i, mapping.map ? mapping.map[v] : v);
+          }
+        }
+      }
+      // One undo step: any threads added, then the stitches.
+      const changes = this.stroke;
+      this.stroke = null;
+      const steps = [...mapping.steps];
+      if (changes && changes.size) {
+        const idx = Int32Array.from(changes.keys());
+        steps.push({
+          kind: "cells",
+          idx,
+          before: Int16Array.from(changes.values()),
+          after: Int16Array.from(idx, (i) => this.cells[i]),
+        });
+      }
+      if (steps.length === 1) this.pushStep(steps[0]);
+      else if (steps.length) this.pushStep({ kind: "group", steps });
+      this.floating = null;
+      this.selectClipCells(clip, f.x, f.y);
+      const notes = [...mapping.notes];
+      if (dropped) {
+        notes.push(`${dropped.toLocaleString("en-GB")} stitch${dropped === 1 ? "" : "es"} fell outside the grid and ${dropped === 1 ? "was" : "were"} left out.`);
+      }
+      this.say(notes.join(" ") || (f.lifted ? "Moved." : "Pasted."));
+      this.updateControls();
+      this.requestRender();
+    }
+
+    selectDown(c, e) {
+      const f = this.floating;
+      if (f) {
+        // Grab the floating clip where it was touched; a tap without moving places it.
+        f.ax = c.x - f.x;
+        f.ay = c.y - f.y;
+        this.press = { x: c.x, y: c.y, moved: false };
+        return true;
+      }
+      if (!e.shiftKey && this.isSelected(c)) {
+        this.press = { x: c.x, y: c.y, moved: false };
+        this.liftSelection(c);
+        return true;
+      }
+      const start = this.clampCell(c);
+      this.selDrag = { sx: start.x, sy: start.y, ex: start.x, ey: start.y, add: e.shiftKey };
+      this.requestRender();
+      return true;
+    }
+
+    selectMove(c, e, pressed) {
+      if (!this.hover || this.hover.x !== c.x || this.hover.y !== c.y) this.requestRender();
+      const f = this.floating;
+      if (f) {
+        // A mouse carries the paste around; a finger or pen drags it.
+        if (pressed || (e.pointerType === "mouse" && !f.lifted)) this.moveFloatingTo(c);
+        if (pressed && this.press && (c.x !== this.press.x || c.y !== this.press.y)) this.press.moved = true;
+        return;
+      }
+      if (pressed && this.selDrag) {
+        const end = this.clampCell(c);
+        this.selDrag.ex = end.x;
+        this.selDrag.ey = end.y;
+      }
+    }
+
+    selectUp(c) {
+      const press = this.press;
+      this.press = null;
+      const f = this.floating;
+      if (f) {
+        if (f.lifted) {
+          if (press && !press.moved) {
+            // A click inside the selection without dragging: put it back and deselect.
+            this.cancelFloating();
+            this.clearSelection();
+          } else {
+            this.placeFloating();
+          }
+        } else if (press && !press.moved) {
+          this.moveFloatingTo(c);
+          this.placeFloating();
+        }
+        return;
+      }
+      const d = this.selDrag;
+      this.selDrag = null;
+      if (!d) return;
+      this.selectRect(
+        Math.min(d.sx, d.ex),
+        Math.min(d.sy, d.ey),
+        Math.max(d.sx, d.ex) + 1,
+        Math.max(d.sy, d.ey) + 1,
+        d.add,
+      );
+    }
+
+    sizeLabel(text, x, y) {
+      const ctx = this.ctx;
+      const dpr = this.dpr;
+      ctx.font = `600 ${Math.round(12 * dpr)}px system-ui, sans-serif`;
+      const pad = 4 * dpr;
+      const w = ctx.measureText(text).width + 2 * pad;
+      const h = 18 * dpr;
+      const top = Math.max(0, y - h - 2 * dpr);
+      ctx.fillStyle = "rgba(20, 20, 20, 0.85)";
+      ctx.fillRect(x, top, w, h);
+      ctx.fillStyle = "#FFFFFF";
+      ctx.textBaseline = "middle";
+      ctx.textAlign = "left";
+      ctx.fillText(text, x + pad, top + h / 2);
+    }
+
+    dashedPath(draw) {
+      const ctx = this.ctx;
+      const lw = Math.max(1, Math.round(1.5 * this.dpr));
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      draw(ctx);
+      ctx.setLineDash([]);
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.stroke();
+      ctx.setLineDash([5 * this.dpr, 4 * this.dpr]);
+      ctx.strokeStyle = "#111111";
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    drawSelection(gx, gy) {
+      const d = this.selDrag;
+      if (d) {
+        const x0 = Math.min(d.sx, d.ex);
+        const y0 = Math.min(d.sy, d.ey);
+        const x1 = Math.max(d.sx, d.ex) + 1;
+        const y1 = Math.max(d.sy, d.ey) + 1;
+        this.dashedPath((ctx) => ctx.rect(gx(x0), gy(y0), gx(x1) - gx(x0), gy(y1) - gy(y0)));
+        this.sizeLabel(`${x1 - x0} × ${y1 - y0}`, gx(x0), gy(y0));
+      }
+      const b = this.selBounds;
+      if (!b || this.floating) return;
+      const sel = this.selection;
+      const w = this.w;
+      const cs = this.cellCss() * this.dpr;
+      // Only the part on screen.
+      const vx0 = clamp(Math.floor(-this.ox * this.dpr / cs) - 1, b.x0, b.x1);
+      const vy0 = clamp(Math.floor(-this.oy * this.dpr / cs) - 1, b.y0, b.y1);
+      const vx1 = clamp(Math.ceil((this.canvas.width - this.ox * this.dpr) / cs) + 1, b.x0, b.x1);
+      const vy1 = clamp(Math.ceil((this.canvas.height - this.oy * this.dpr) / cs) + 1, b.y0, b.y1);
+      const on = (x, y) => x >= 0 && y >= 0 && x < w && y < this.h && sel[y * w + x] === 1;
+      this.dashedPath((ctx) => {
+        for (let y = vy0; y < vy1; y++) {
+          for (let x = vx0; x < vx1; x++) {
+            if (!sel[y * w + x]) continue;
+            if (!on(x, y - 1)) { ctx.moveTo(gx(x), gy(y)); ctx.lineTo(gx(x + 1), gy(y)); }
+            if (!on(x, y + 1)) { ctx.moveTo(gx(x), gy(y + 1)); ctx.lineTo(gx(x + 1), gy(y + 1)); }
+            if (!on(x - 1, y)) { ctx.moveTo(gx(x), gy(y)); ctx.lineTo(gx(x), gy(y + 1)); }
+            if (!on(x + 1, y)) { ctx.moveTo(gx(x + 1), gy(y)); ctx.lineTo(gx(x + 1), gy(y + 1)); }
+          }
+        }
+      });
+      if (!d) this.sizeLabel(`${b.x1 - b.x0} × ${b.y1 - b.y0}`, gx(b.x0), gy(b.y0));
+    }
+
+    drawFloating(gx, gy) {
+      const f = this.floating;
+      if (!f) return;
+      const { clip } = f;
+      const ctx = this.ctx;
+      const colours = f.lifted ? this.palette.map((t) => t.hex) : clip.threads.map((t) => t.hex);
+      ctx.globalAlpha = 0.85;
+      for (let cy = 0; cy < clip.h; cy++) {
+        const y = f.y + cy;
+        if (y < 0 || y >= this.h) continue;
+        for (let cx = 0; cx < clip.w; cx++) {
+          const x = f.x + cx;
+          const v = clip.cells[cy * clip.w + cx];
+          if (x < 0 || x >= this.w || v === OUTSIDE) continue;
+          if (v === NO_STITCH) {
+            if (!this.pasteErases) continue;
+            ctx.fillStyle = `rgb(${this.fabric.join(",")})`;
+          } else {
+            ctx.fillStyle = colours[v];
+          }
+          ctx.fillRect(gx(x), gy(y), gx(x + 1) - gx(x), gy(y + 1) - gy(y));
+        }
+      }
+      ctx.globalAlpha = 1;
+      const x0 = f.x;
+      const y0 = f.y;
+      this.dashedPath((c) => c.rect(gx(x0), gy(y0), gx(x0 + clip.w) - gx(x0), gy(y0 + clip.h) - gy(y0)));
+      this.sizeLabel(`${clip.w} × ${clip.h}`, gx(x0), gy(y0));
     }
 
     // Saving: automatic a moment after each change, with a draft in the browser in between
@@ -1345,7 +2024,16 @@
     }
   }
 
-  window.CrossStitchedEditor = { brushCells, lineCells, floodRegion, inkFor, Editor };
+  window.CrossStitchedEditor = {
+    brushCells,
+    lineCells,
+    floodRegion,
+    inkFor,
+    hexToLab,
+    deltaE2000,
+    flipClip,
+    Editor,
+  };
 
   const root = document.querySelector("[data-editor]");
   if (root) {

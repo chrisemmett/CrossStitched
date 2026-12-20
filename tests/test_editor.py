@@ -277,3 +277,13 @@ def test_patch_refuses_more_than_60_threads(client: TestClient, pattern_id: int)
         f"/api/patterns/{pattern_id}", json={"palette": palette, "full": doc["stitches"]["full"]}
     )
     assert r.status_code == 422
+
+
+def test_editor_page_has_selection_tools(client: TestClient, pattern_id: int) -> None:
+    html = client.get(f"/patterns/{pattern_id}/edit").text
+    assert 'data-tool="select"' in html and 'aria-keyshortcuts="S"' in html
+    assert "data-selection-bar" in html
+    for control in ("copy", "cut", "delete", "paste", "flip-h", "flip-v", "place", "cancel"):
+        assert f'data-control="sel-{control}"' in html
+    assert 'data-control="paste-erases"' in html
+    assert "data-message" in html
