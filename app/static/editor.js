@@ -19,6 +19,10 @@
   const STAGE_COLOUR = "#E6E3DB";
   const FADE = 0.78; // how far other threads fade towards white while one is highlighted
   const LONG_PRESS_MS = 550;
+  const AUTOSAVE_MS = 2000; // after a change to the stitches or threads
+  const VIEW_SAVE_MS = 5000; // after only a zoom or scroll
+  const RETRY_MS = 10000; // after a save that failed
+  const DRAFT_MS = 400; // how often, at most, the local draft is rewritten while editing
 
   // Pure helpers, exposed on window.CrossStitchedEditor for testing.
 
@@ -141,6 +145,10 @@
       this.savedEdits = 0;
       this.viewChanged = false;
       this.saving = false;
+      this.saveTimer = null;
+      this.draftTimer = null;
+      this.draftOk = true; // false once the browser refuses to keep a draft (storage full or off)
+      this.draftKey = `crossstitched:draft:${this.url}`;
 
       this.glyphs = new Map();
       this.renderQueued = false;
@@ -154,6 +162,12 @@
       const response = await fetch(this.url, { headers: { Accept: "application/json" } });
       if (!response.ok) throw new Error(`The pattern couldn't be loaded (${response.status}).`);
       const doc = await response.json();
+      this.base = doc.modified; // the stored version this page's edits start from
+      const draft = this.readDraft(doc);
+      if (draft) {
+        doc.palette = draft.palette;
+        doc.stitches.full = draft.full;
+      }
       this.w = doc.grid.width;
       this.h = doc.grid.height;
       this.cells = Int16Array.from(doc.stitches.full);
@@ -194,8 +208,18 @@
         this.fit();
       }
       this.root.classList.add("is-ready");
+      this.ready = true;
+      this.viewChanged = false;
       this.updateControls();
-      this.setStatus("All changes saved");
+      if (draft) {
+        // Changes from last time that never reached the server: keep them and save them now.
+        this.edits = 1;
+        this.updateControls();
+        this.setStatus("Restored changes that hadn't been saved");
+        this.scheduleSave(0);
+      } else {
+        this.setStatus("All changes saved");
+      }
     }
 
     // Cells
@@ -303,6 +327,8 @@
       this.edits++;
       this.updateControls();
       this.setStatus("Unsaved changes");
+      this.scheduleDraft();
+      this.scheduleSave(AUTOSAVE_MS);
     }
 
     // Threads
@@ -655,6 +681,7 @@
 
     viewMoved() {
       this.viewChanged = true;
+      this.scheduleViewSave();
       this.updateControls();
       this.requestRender();
     }
@@ -664,6 +691,7 @@
       const select = this.root.querySelector("[data-control=mode]");
       if (select) select.value = mode;
       this.viewChanged = true;
+      this.scheduleViewSave();
       this.requestRender();
     }
 
@@ -897,8 +925,22 @@
         this.setComparing(false);
         this.updateCursor();
       });
+      // Leaving or hiding the page: keep a draft at once, and try to save. The draft is what
+      // makes closing the tab mid-edit safe, so the "leave page?" prompt is only needed when
+      // the browser won't keep one.
+      const leaving = () => {
+        if (this.edits === this.savedEdits && !this.viewChanged) return;
+        if (this.edits !== this.savedEdits) this.writeDraft();
+        this.save();
+      };
+      window.addEventListener("pagehide", leaving);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") leaving();
+      });
       window.addEventListener("beforeunload", (e) => {
-        if (this.edits !== this.savedEdits) e.preventDefault();
+        if (this.edits === this.savedEdits) return;
+        this.writeDraft();
+        if (!this.draftOk) e.preventDefault();
       });
       new ResizeObserver(() => this.resize()).observe(this.stage);
     }
@@ -1158,10 +1200,104 @@
       }
     }
 
-    // Saving (autosave arrives with epic #10)
+    // Saving: automatic a moment after each change, with a draft in the browser in between
+
+    scheduleSave(delay) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = setTimeout(() => this.autosave(), delay);
+    }
+
+    scheduleViewSave() {
+      // A zoom or scroll never delays a pending save of real changes.
+      if (!this.ready || this.edits !== this.savedEdits) return;
+      this.scheduleSave(VIEW_SAVE_MS);
+    }
+
+    autosave() {
+      this.saveTimer = null;
+      // Never cut a stroke short, and never send two saves at once: try again shortly.
+      if (this.stroke || this.saving) {
+        this.scheduleSave(AUTOSAVE_MS);
+        return;
+      }
+      this.save();
+    }
+
+    draftData() {
+      return {
+        base: this.base,
+        palette: this.palette
+          .filter((t) => !t.removed)
+          .map((t) => ({ dmc: t.dmc, name: t.name, hex: t.hex, symbol: t.symbol })),
+        full: this.compactCells(),
+      };
+    }
+
+    compactCells() {
+      const remap = new Int16Array(this.palette.length).fill(NO_STITCH);
+      let n = 0;
+      this.palette.forEach((t, i) => {
+        if (!t.removed) remap[i] = n++;
+      });
+      return Array.from(this.cells, (v) => (v >= 0 ? remap[v] : NO_STITCH));
+    }
+
+    scheduleDraft() {
+      if (this.draftTimer) return;
+      this.draftTimer = setTimeout(() => {
+        this.draftTimer = null;
+        if (this.edits !== this.savedEdits) this.writeDraft();
+      }, DRAFT_MS);
+    }
+
+    writeDraft() {
+      clearTimeout(this.draftTimer);
+      this.draftTimer = null;
+      try {
+        localStorage.setItem(this.draftKey, JSON.stringify(this.draftData()));
+        this.draftOk = true;
+      } catch {
+        this.draftOk = false;
+      }
+    }
+
+    clearDraft() {
+      clearTimeout(this.draftTimer);
+      this.draftTimer = null;
+      try {
+        localStorage.removeItem(this.draftKey);
+      } catch {
+        // Storage is off; there is nothing to clear.
+      }
+    }
+
+    readDraft(doc) {
+      // A draft counts only if it was made from the very version just loaded. Anything else
+      // (saved since, from another tab, or a file re-imported) is out of date and is dropped.
+      let draft = null;
+      try {
+        draft = JSON.parse(localStorage.getItem(this.draftKey) || "null");
+      } catch {
+        draft = null;
+      }
+      const fits =
+        draft &&
+        draft.base === doc.modified &&
+        Array.isArray(draft.palette) &&
+        Array.isArray(draft.full) &&
+        draft.full.length === doc.grid.width * doc.grid.height &&
+        draft.full.every((v) => Number.isInteger(v) && v >= NO_STITCH && v < draft.palette.length);
+      if (!fits) {
+        if (draft) this.clearDraft();
+        return null;
+      }
+      return draft;
+    }
 
     async save() {
       if (this.saving || !this.cells) return;
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
       if (this.stroke) this.endStroke();
       const edits = this.edits;
       if (edits === this.savedEdits && !this.viewChanged) return;
@@ -1171,14 +1307,10 @@
       const body = { view: this.view() };
       if (edits !== this.savedEdits) {
         // Only the threads still in the pattern, renumbered in order.
-        const remap = new Int16Array(this.palette.length).fill(NO_STITCH);
-        body.palette = [];
-        this.palette.forEach((t, i) => {
-          if (t.removed) return;
-          remap[i] = body.palette.length;
-          body.palette.push({ dmc: t.dmc, symbol: t.symbol });
-        });
-        body.full = Array.from(this.cells, (v) => (v >= 0 ? remap[v] : NO_STITCH));
+        body.palette = this.palette
+          .filter((t) => !t.removed)
+          .map((t) => ({ dmc: t.dmc, symbol: t.symbol }));
+        body.full = this.compactCells();
       }
       try {
         const response = await fetch(this.url, {
@@ -1190,11 +1322,22 @@
           const detail = (await response.json().catch(() => ({}))).detail;
           throw new Error(detail?.message || `the server said ${response.status}`);
         }
+        const saved = await response.json();
+        this.base = saved.modified;
         this.savedEdits = edits;
         this.viewChanged = false;
-        this.setStatus(this.edits === edits ? "All changes saved" : "Unsaved changes");
+        if (this.edits === edits) {
+          this.clearDraft();
+          this.setStatus("All changes saved");
+        } else {
+          // More changes arrived while saving: the draft must point at the new base.
+          this.writeDraft();
+          this.setStatus("Unsaved changes");
+          this.scheduleSave(AUTOSAVE_MS);
+        }
       } catch (err) {
-        this.setStatus(`Not saved: ${err.message}`);
+        this.setStatus(`Not saved: ${err.message.replace(/\.$/, "")}. Trying again shortly.`);
+        this.scheduleSave(RETRY_MS);
       } finally {
         this.saving = false;
         this.updateControls();
