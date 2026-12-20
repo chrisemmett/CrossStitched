@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}{{ pattern.name }} · CrossStitched{% endblock %}
+{% block content %}
+<h1>{{ pattern.name }}</h1>
+<p class="actions"><a class="button" href="/patterns/{{ id }}/edit" hx-boost="false">Edit pattern</a> <a class="button secondary" href="/patterns/{{ id }}/download" hx-boost="false" download>Download .stitch.json</a>{% if pattern.source.image %} <a href="/patterns/{{ id }}/download?photo=false" hx-boost="false" download>Download without the photo</a>{% endif %}</p>
+{% if shortfalls %}
+<div class="notice notice-warn" role="status">
+  <p><strong>You may not have enough of {{ shortfalls | length }} thread{{ "" if shortfalls | length == 1 else "s" }}.</strong></p>
+  <ul class="problems">
+    {% for row in shortfalls %}<li>DMC {{ row.thread.dmc }} {{ row.thread.name }}: needs about {{ row.skeins }}, you have {{ row.owned | skeins }}</li>{% endfor %}
+  </ul>
+</div>
+{% endif %}
+<figure class="pattern-figure">
+  <img class="stitch-image" src="{{ image }}" alt="{{ pattern.name }}, {{ pattern.width }} by {{ pattern.height }} stitches"
+       style="width: min(100%, {{ pattern.width * 6 }}px)">
+</figure>
+<dl class="facts">
+  <div><dt>Grid</dt><dd>{{ pattern.width }} × {{ pattern.height }} stitches</dd></div>
+  <div><dt>Finished size</dt><dd>{{ size }} on {{ pattern.fabric.count }} count</dd></div>
+  <div><dt>Chart</dt><dd>about {{ pages }} page{{ "" if pages == 1 else "s" }}</dd></div>
+  <div><dt>Single stray stitches</dt><dd>{{ "{:,}".format(confetti) }}</dd></div>
+</dl>
+<h2>Key</h2>
+<table class="key">
+  <thead><tr><th>Symbol</th><th></th><th>DMC</th><th>Name</th><th class="num">Stitches</th><th class="num">Skeins</th><th>You have</th></tr></thead>
+  <tbody>
+    {% for row in key %}
+    <tr{% if row.short %} class="short"{% endif %}>
+      <td class="symbol">{{ row.thread.symbol }}</td>
+      <td><span class="swatch small" style="background: {{ row.thread.hex }}" aria-hidden="true"></span></td>
+      <td>{{ row.thread.dmc }}</td>
+      <td>{{ row.thread.name }}</td>
+      <td class="num">{{ "{:,}".format(row.stitches) }}</td>
+      <td class="num">{{ row.skeins }}</td>
+      <td>{% if row.in_inventory %}{{ row.owned | skeins }}{% else %}<span class="muted">Not in your inventory</span>{% endif %}{% if row.short %} <strong>(short)</strong>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  <tfoot><tr><td colspan="4">Total</td><td class="num">{{ "{:,}".format(total) }}</td><td colspan="2"></td></tr></tfoot>
+</table>
+<p class="muted">Skeins are a rough guide for full stitches only. <a href="/settings">Change the estimate</a>.</p>
+{% endblock %}
