@@ -60,6 +60,7 @@ The spec's open questions, answered by the owner on 20 December 2026:
 - DMC only; no brand column. (#4)
 - The editor is laptop first; touch and pencil still work. (#8)
 - Show a confetti score of isolated stitches. (#5)
+- Keep the rarest-first reduction rule, even though it can drop small details such as eye colour. (#5)
 - PDFs carry the author's name and a copyright line when set. (#11)
 
 ## Working on an epic
