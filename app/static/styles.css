@@ -428,3 +428,308 @@ fieldset.field {
   font-weight: 700;
   border-bottom: 0;
 }
+
+a.button.secondary {
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--ink);
+}
+
+/* Editor: laptop first, the canvas takes whatever room is left. */
+
+main.editor-page {
+  max-width: none;
+  padding: 0.75rem 1rem 0;
+  height: calc(100dvh - 3.5rem);
+  box-sizing: border-box;
+}
+
+.editor {
+  height: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 17rem;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "heading heading heading"
+    "tools main threads"
+    "status status status";
+  gap: 0.75rem;
+}
+
+.editor-heading {
+  grid-area: heading;
+  display: flex;
+  align-items: baseline;
+  gap: 1.5rem;
+}
+
+.editor-heading h1 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.editor-tools {
+  grid-area: tools;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.4rem;
+  align-self: start;
+}
+
+.editor-tools button,
+.editor-bar button,
+.editor-threads button {
+  min-height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+}
+
+.editor-tools .tool {
+  width: 3.6rem;
+  height: 3.6rem;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.editor-tools [aria-pressed="true"],
+.editor-bar .zoom button[aria-pressed="true"] {
+  background: #0f6b66;
+  color: #fff;
+}
+
+.brush-sizes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  border-top: 1px solid var(--line);
+  padding-top: 0.4rem;
+}
+
+.editor-tools .brush {
+  height: 2.4rem;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.brush-dot {
+  display: block;
+  background: currentcolor;
+  border-radius: 2px;
+}
+
+.brush-1 { width: 6px; height: 6px; }
+.brush-2 { width: 11px; height: 11px; }
+.brush-3 { width: 16px; height: 16px; }
+
+.editor-main {
+  grid-area: main;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 0.5rem;
+}
+
+.editor-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.bar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+}
+
+.editor-bar .icon-button {
+  width: 2.4rem;
+  height: 2.4rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.editor-bar button.secondary {
+  height: 2.4rem;
+  padding: 0 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.editor-bar button:disabled {
+  color: #9a9a9a;
+  cursor: default;
+}
+
+.save-status {
+  font-size: 0.85rem;
+  min-width: 9rem;
+}
+
+.bar-label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.bar-label select {
+  min-height: 2.4rem;
+}
+
+.editor-bar .zoom {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.editor-bar .zoom button {
+  width: 2.3rem;
+  height: 2.3rem;
+  font-size: 1.1rem;
+}
+
+.editor-bar .zoom [data-control="fit"] {
+  width: auto;
+  padding: 0 0.7rem;
+  font-size: 0.9rem;
+  border-left: 1px solid var(--line);
+}
+
+.editor-bar .zoom output {
+  min-width: 3.4rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.editor-stage {
+  position: relative;
+  flex: 1;
+  min-height: 12rem;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #e6e3db;
+}
+
+.editor-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  outline-offset: -3px;
+}
+
+.editor-stage canvas:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.editor-help {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.editor-threads {
+  grid-area: threads;
+  min-height: 0;
+  overflow: auto;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0 0.75rem 0.75rem;
+}
+
+.editor-threads h2 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 1.1rem;
+}
+
+.editor-threads .current {
+  font-size: 0.85rem;
+  margin: 0 0 0.5rem;
+}
+
+.thread-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.editor-threads .thread {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.35rem 0.45rem;
+  border-radius: 8px;
+  border: 1.5px solid transparent;
+  text-align: left;
+  font-size: 0.9rem;
+}
+
+.editor-threads .thread[aria-pressed="true"] {
+  border-color: #0f6b66;
+  background: #e3f0ee;
+}
+
+.editor-threads .thread.is-unused {
+  opacity: 0.55;
+}
+
+.thread-swatch {
+  flex: none;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 15%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+}
+
+.thread-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.thread-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.editor-status {
+  grid-area: status;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  padding: 0.5rem 0 0.75rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}

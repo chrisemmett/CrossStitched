@@ -89,3 +89,32 @@ def download(conn: Conn, pattern_id: int) -> Response:
         media_type="application/json",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@router.get("/patterns/{pattern_id}/edit", response_class=HTMLResponse)
+def editor_page(request: Request, conn: Conn, pattern_id: int) -> HTMLResponse:
+    """The editor. The page holds the controls; editor.js loads the stitches from the API."""
+    _, pattern = load_pattern(conn, pattern_id)
+    counts = full_stitch_counts(pattern)
+    context = {
+        "id": pattern_id,
+        "pattern": pattern,
+        "threads": [
+            {"thread": t, "count": c, "ink": ink_for(t.hex)}
+            for t, c in zip(pattern.palette, counts, strict=True)
+        ],
+        "total": sum(counts),
+        "size": finished_size(pattern.width, pattern.height, pattern.fabric.count).describe(),
+    }
+    return templates.TemplateResponse(request, "editor.html", context)
+
+
+def ink_for(hex_colour: str) -> str:
+    """Black or white, whichever reads better on the thread colour (WCAG relative luminance)."""
+    r, g, b = (int(hex_colour[i : i + 2], 16) / 255 for i in (1, 3, 5))
+
+    def linear(c: float) -> float:
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+    luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+    return "#000000" if luminance > 0.179 else "#FFFFFF"
