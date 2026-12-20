@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ pattern.name }} · CrossStitched{% endblock %}
+{% block body_attrs %}{% endblock %}
+{% block head %}<script src="{{ url_for('static', path='editor.js') }}" defer></script>{% endblock %}
+{% block main_attrs %} class="editor-page"{% endblock %}
+{% set icons = {
+  "paint": "M18 3l3 3-11 11H7v-3L18 3zM4 21h8",
+  "erase": "M7 21h12M5 15l8-8 6 6-6 6H9l-4-4z",
+  "fill": "M5 11l7-7 7 7-7 7-7-7zM19 15s2 2.5 2 4a2 2 0 01-4 0c0-1.5 2-4 2-4z",
+  "picker": "M14 4l6 6-2 2-6-6 2-2zM12 8l-8 8v4h4l8-8",
+} %}
+{% macro icon(path) %}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ path }}"/></svg>{% endmacro %}
+{% block content %}
+<div class="editor" data-editor data-pattern-url="/api/patterns/{{ id }}">
+  <div class="editor-heading">
+    <h1>Edit {{ pattern.name }}</h1>
+    <a href="/patterns/{{ id }}">Back to pattern</a>
+  </div>
+
+  <div class="editor-tools" role="toolbar" aria-label="Tools" aria-orientation="vertical">
+    {% for id_, label, key in [("paint", "Paint", "P"), ("erase", "Erase", "E"), ("fill", "Fill", "F"), ("picker", "Picker", "I")] %}
+    <button type="button" class="tool" data-tool="{{ id_ }}" aria-pressed="{{ 'true' if id_ == 'paint' else 'false' }}"
+            title="{{ label }} ({{ key }})" aria-keyshortcuts="{{ key }}">{{ icon(icons[id_]) }}<span>{{ label }}</span></button>
+    {% endfor %}
+    <div class="brush-sizes" role="group" aria-label="Brush size">
+      {% for n in [1, 2, 3] %}
+      <button type="button" class="brush" data-brush="{{ n }}" aria-pressed="{{ 'true' if n == 1 else 'false' }}"
+              title="Brush {{ n }} × {{ n }} ({{ n }})" aria-label="Brush {{ n }} by {{ n }}"><span class="brush-dot brush-{{ n }}" aria-hidden="true"></span></button>
+      {% endfor %}
+    </div>
+  </div>
+
+  <section class="editor-main" aria-label="Pattern">
+    <div class="editor-bar">
+      <div class="bar-group">
+        <button type="button" class="icon-button" data-control="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>{{ icon("M9 14L4 9l5-5M4 9h11a5 5 0 010 10h-3") }}</button>
+        <button type="button" class="icon-button" data-control="redo" title="Redo (Shift+Ctrl+Z)" aria-label="Redo" disabled>{{ icon("M15 14l5-5-5-5M20 9H9a5 5 0 000 10h3") }}</button>
+        <button type="button" class="secondary" data-control="save" title="Save (Ctrl+S)" disabled>Save</button>
+        <span class="muted save-status" data-save-status role="status">Loading…</span>
+      </div>
+      <div class="bar-group">
+        <label class="bar-label">Show
+          <select data-control="mode">
+            <option value="colour">Colour</option>
+            <option value="both">Colour and symbols</option>
+            <option value="symbols">Symbols only</option>
+          </select>
+        </label>
+        <label class="choice"><input type="checkbox" data-control="grid" checked> Gridlines</label>
+        <label class="choice"><input type="checkbox" data-control="overlay"> Photo on top</label>
+        <button type="button" class="secondary" data-control="compare" title="Hold to see the photo (hold C)">Hold to compare</button>
+        <div class="zoom" role="group" aria-label="Zoom">
+          <button type="button" data-control="zoom-out" aria-label="Zoom out" title="Zoom out (−)">−</button>
+          <output data-control="zoom-level" aria-live="polite">100%</output>
+          <button type="button" data-control="zoom-in" aria-label="Zoom in" title="Zoom in (+)">+</button>
+          <button type="button" data-control="fit" title="Fit to screen (0)">Fit</button>
+        </div>
+      </div>
+    </div>
+    <div class="editor-stage">
+      <canvas tabindex="0" role="img" aria-label="Pattern, {{ pattern.width }} by {{ pattern.height }} stitches"></canvas>
+    </div>
+    <p class="editor-help muted">Space and drag, or two fingers, to move around. Ctrl and scroll, or pinch, to zoom.</p>
+  </section>
+
+  <aside class="editor-threads" aria-labelledby="threads-heading">
+    <h2 id="threads-heading">Threads <span class="muted thread-tally" data-stat="threads"></span></h2>
+    <p class="muted current">Painting with: <strong data-control="current">None</strong></p>
+    <p class="muted hint">Right-click a thread, or use its ⋯ button, to highlight, replace or remove it.</p>
+    <ul class="thread-list" data-thread-list></ul>
+    <button type="button" class="add-thread" data-control="add-thread">+ Add thread</button>
+    <template data-thread-template>
+      <li class="thread-row">
+        <button type="button" class="thread" aria-pressed="false">
+          <span class="thread-swatch" aria-hidden="true"></span>
+          <span class="thread-name"><strong data-dmc></strong> <span class="muted" data-name></span><span class="flag" data-flag hidden>Not in your inventory</span></span>
+          <span class="thread-count" data-count></span>
+        </button>
+        <button type="button" class="thread-menu" aria-haspopup="dialog">⋯</button>
+      </li>
+    </template>
+  </aside>
+
+  <dialog class="editor-dialog" data-dialog="thread" aria-labelledby="thread-dialog-title">
+    <form method="dialog">
+      <h2 id="thread-dialog-title"><span class="thread-swatch" data-thread-swatch aria-hidden="true"></span> <span data-thread-title></span></h2>
+      <p class="muted" data-thread-summary></p>
+      <div class="dialog-actions">
+        <button type="button" class="secondary" data-action="highlight"></button>
+      </div>
+      <fieldset class="dialog-section">
+        <legend>Replace all its stitches with</legend>
+        <div class="inline-form">
+          <select data-replace-target aria-label="Thread to use instead"></select>
+          <button type="button" data-action="replace">Replace all</button>
+        </div>
+        <p class="muted hint">One step, so Undo puts them back.</p>
+      </fieldset>
+      <div class="dialog-section">
+        <button type="button" class="secondary" data-action="remove">Remove from pattern</button>
+        <p class="muted hint" data-remove-hint></p>
+      </div>
+      <div class="dialog-footer"><button type="submit" class="secondary">Close</button></div>
+    </form>
+  </dialog>
+
+  <dialog class="editor-dialog" data-dialog="add" aria-labelledby="add-dialog-title">
+    <form method="dialog">
+      <h2 id="add-dialog-title">Add a thread</h2>
+      <p class="muted" data-add-source></p>
+      <label for="add-search">Find by DMC number or name</label>
+      <input id="add-search" type="search" data-add-search autocomplete="off">
+      <ul class="add-list" data-add-list></ul>
+      <p class="muted" data-add-empty hidden>No threads match.</p>
+      <div class="dialog-footer"><button type="submit" class="secondary">Close</button></div>
+    </form>
+  </dialog>
+  <script type="application/json" data-editor-data>{{ editor_data | tojson }}</script>
+
+  <footer class="editor-status muted">
+    <span>{{ pattern.width }} × {{ pattern.height }} stitches</span>
+    <span data-stat="used">{{ used }} colour{{ "" if used == 1 else "s" }}</span>
+    <span data-stat="total">{{ "{:,}".format(total) }} stitches</span>
+    <span>{{ size }} on {{ pattern.fabric.count }} count</span>
+    <span data-position></span>
+  </footer>
+</div>
+{% endblock %}

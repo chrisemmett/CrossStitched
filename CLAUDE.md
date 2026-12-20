@@ -40,6 +40,10 @@ app/
     colour.py        RGB to Lab, CIEDE2000 matching
     convert.py       crop, resize, match: the conversion pipeline
     reduce.py        reduce to N colours, stray-stitch cleanup
+    dither.py        Floyd-Steinberg dithering in Lab
+    dmc.py           the bundled DMC reference table
+    inventory.py     inventory CSV parsing, colour overrides, skein maths
+    pattern.py       the Pattern model every part of the app shares
     symbols.py       chart symbol assignment
   export/
     pdf.py           ReportLab chart, key and page map
@@ -69,7 +73,7 @@ These are easy to get wrong. Follow them unless the owner says otherwise.
 
 - **Colour matching happens in CIELAB with CIEDE2000**, never RGB distance. Use `skimage.color.rgb2lab` and `deltaE_ciede2000`.
 - **Resizing uses area averaging** (`Image.BOX`), so one pixel becomes one stitch. Height = width × image aspect ratio, rounded.
-- **Reducing to N colours**: match every pixel to the full inventory, then repeatedly remove the thread with the fewest stitches and re-match its pixels, until N remain. Every colour in a pattern must be a thread the user owns.
+- **Reducing to N colours**: match every pixel to the full inventory, then repeatedly remove the thread with the fewest stitches and re-match its pixels, until N remain. Every colour in a pattern must be a thread the user owns. With no inventory imported, every DMC shade counts as owned (the owner's decision), and the app says so.
 - **The pattern is a grid of palette indices**, not an image. `-1` means no stitch. Partial stitches, backstitch and French knots are separate lists on top of that grid. Edits can never introduce a colour outside the palette.
 - **DMC numbers are strings** (`"310"`, `"blanc"`, `"B5200"`). Never cast them to int.
 - **DMC reference colours are approximations.** DMC publishes no official RGB values. User overrides of a shade's hex win over `data/dmc_reference.csv`.
@@ -132,7 +136,7 @@ Rules:
 - `palette` stores name and hex as at export, so files still render if the reference table changes.
 - `source.thumbnail` (at most 400 px) is always written; `source.image` (the original photo, at most 2,000 px) is optional. Re-converting replaces `full` only and keeps partials, backstitch and knots.
 - `meta` and `view` are optional. Undo history, selection and clipboard are never stored.
-- Validate on import against `docs/stitch.schema.json` (JSON Schema). Report every error with its path, such as `stitches.back[3].points[1]`, and never open a half-valid file.
+- Validate on import against `docs/stitch.schema.json` (JSON Schema). Files may name it in a `"$schema"` field so editors check them as they type. Report every error with its path, such as `stitches.back[3].points[1]`, and never open a half-valid file.
 - **Unknown fields are preserved** and written back unchanged on save; keep them in `Pattern.extra`.
 - Any breaking change bumps `version` and adds a migration in `export/stitch_json.py`.
 

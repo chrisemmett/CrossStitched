@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Your patterns</h1>
+<p>Turn a photo into a cross stitch chart using DMC threads.</p>
+<p><a class="button" href="/convert">New pattern from a photo</a></p>
+{% if not has_threads %}
+<p class="muted">No threads imported yet, so new patterns use the full DMC range. <a href="/inventory">Import your inventory</a> to use only the threads you own.</p>
+{% endif %}
+{% if notice %}<p class="notice notice-ok" role="status">{{ notice }}</p>{% endif %}
+
+<form class="import-form" action="/patterns/import" method="post" enctype="multipart/form-data" hx-boost="false">
+  <label for="import-file">Open a <code>.stitch.json</code> file</label>
+  <input id="import-file" name="file" type="file" accept=".json,application/json" required>
+  <button type="submit">Open</button>
+</form>
+{% if import_error %}
+<div class="notice notice-error" role="alert">
+  <p>{{ import_error }}</p>
+  {% if import_issues %}
+  <ul class="issue-list">
+    {% for issue in import_issues %}
+    <li>{% if issue.path %}<code>{{ issue.path }}</code>: {% endif %}{{ issue.message }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if patterns %}
+<ul class="pattern-list">
+  {% for p in patterns %}
+  {% set s = p.summary %}
+  <li class="pattern-card">
+    <a class="pattern-thumb" href="/patterns/{{ p.id }}/edit" hx-boost="false">
+      {% if s.thumbnail %}<img src="/patterns/{{ p.id }}/thumbnail?v={{ p.modified | urlencode }}" alt="" loading="lazy">{% endif %}
+    </a>
+    <div class="pattern-info">
+      <a class="pattern-name" href="/patterns/{{ p.id }}/edit" hx-boost="false">{{ p.name }}</a>
+      <span class="muted">{{ s.width }} × {{ s.height }} stitches, {{ s.colours }} colour{{ "" if s.colours == 1 else "s" }}, changed <span class="nowrap">{{ p.modified[:10] }}</span></span>
+      <div class="pattern-actions">
+        <a href="/patterns/{{ p.id }}/edit" hx-boost="false">Edit</a>
+        <a href="/patterns/{{ p.id }}">View</a>
+        <a href="/patterns/{{ p.id }}/download" hx-boost="false" download>Download</a>
+        {% if s.has_photo %}<a href="/patterns/{{ p.id }}/download?photo=false" hx-boost="false" download>Download without photo</a>{% endif %}
+        <details class="rename">
+          <summary>Rename</summary>
+          <form action="/patterns/{{ p.id }}/rename" method="post">
+            <label class="visually-hidden" for="name-{{ p.id }}">New name</label>
+            <input id="name-{{ p.id }}" name="name" value="{{ p.name }}" maxlength="200" required>
+            <button type="submit">Rename</button>
+          </form>
+        </details>
+        <form action="/patterns/{{ p.id }}/duplicate" method="post"><button type="submit" class="link">Duplicate</button></form>
+        <form action="/patterns/{{ p.id }}/delete" method="post" hx-confirm="Delete “{{ p.name }}”? This can’t be undone.">
+          <button type="submit" class="link danger">Delete</button>
+        </form>
+      </div>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="muted">No patterns yet.</p>
+{% endif %}
+{% endblock %}
