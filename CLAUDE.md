@@ -70,14 +70,14 @@ These are easy to get wrong. Follow them unless the owner says otherwise.
 - **Colour matching happens in CIELAB with CIEDE2000**, never RGB distance. Use `skimage.color.rgb2lab` and `deltaE_ciede2000`.
 - **Resizing uses area averaging** (`Image.BOX`), so one pixel becomes one stitch. Height = width × image aspect ratio, rounded.
 - **Reducing to N colours**: match every pixel to the full inventory, then repeatedly remove the thread with the fewest stitches and re-match its pixels, until N remain. Every colour in a pattern must be a thread the user owns.
-- **The pattern is a grid of palette indices**, not an image. `-1` means no stitch. Edits can never introduce a colour outside the palette.
+- **The pattern is a grid of palette indices**, not an image. `-1` means no stitch. Partial stitches, backstitch and French knots are separate lists on top of that grid. Edits can never introduce a colour outside the palette.
 - **DMC numbers are strings** (`"310"`, `"blanc"`, `"B5200"`). Never cast them to int.
 - **DMC reference colours are approximations.** DMC publishes no official RGB values. User overrides of a shade's hex win over `data/dmc_reference.csv`.
 - **Maximum 60 colours per pattern**, so chart symbols stay distinct in black-and-white print.
 
 ## The `.stitch.json` format
 
-This is the save format and must round-trip without loss. Version 1:
+This is the save format. It holds the whole design, every stitch type included, and must round-trip without loss: opening and re-saving a file changes nothing but `modified`. Users may edit it by hand. Version 1:
 
 ```json
 {
@@ -86,21 +86,55 @@ This is the save format and must round-trip without loss. Version 1:
   "name": "Garden sunset",
   "created": "2026-12-20T20:57:00Z",
   "modified": "2026-12-20T21:30:00Z",
+  "meta": { "author": "", "notes": "", "copyright": "" },
   "grid": { "width": 60, "height": 44 },
   "fabric": { "count": 14, "colour": "#F5F1E6" },
   "settings": { "colours": 8, "tidy": 1, "dither": false },
+  "strands": { "full": 2, "partial": 2, "back": 1, "knot": 2 },
   "palette": [
-    { "dmc": "310", "name": "Black", "hex": "#000000", "symbol": "■" }
+    { "dmc": "987", "name": "Forest Green DK", "hex": "#587843", "symbol": "×" },
+    { "dmc": "3371", "name": "Black Brown", "hex": "#3A2A24", "symbol": "■" }
   ],
-  "cells": [0, 0, 1, -1],
-  "source": { "thumbnail": "data:image/jpeg;base64,..." }
+  "stitches": {
+    "full": [0, 0, 1, -1],
+    "half": [{ "x": 12, "y": 20, "t": 0, "dir": "/" }],
+    "quarter": [{ "x": 13, "y": 20, "t": 1, "corner": "tl" }],
+    "threeQuarter": [{ "x": 14, "y": 20, "t": 0, "dir": "/", "corner": "br" }],
+    "back": [{ "t": 1, "points": [[13, 24], [13, 33], [14.5, 33]], "strands": 2 }],
+    "knot": [{ "x": 40.5, "y": 30.5, "t": 1, "wraps": 2 }]
+  },
+  "view": { "zoom": 1.5, "symbols": true, "scroll": [0, 0] },
+  "source": {
+    "thumbnail": "data:image/jpeg;base64,...",
+    "image": "data:image/jpeg;base64,..."
+  }
 }
 ```
 
-- `cells` is row-major and exactly `width × height` long.
+Stitch types:
+
+| Key | Stitch | Fields |
+| --- | --- | --- |
+| `full` | Full cross | Row-major array, exactly `width × height` long; palette index or `-1` |
+| `half` | Half | `x`, `y`, `t`, `dir` (`/` or `\`) |
+| `quarter` | Quarter | `x`, `y`, `t`, `corner` (`tl`, `tr`, `bl`, `br`) |
+| `threeQuarter` | Three-quarter | `x`, `y`, `t`, `dir` (long leg), `corner` (short leg) |
+| `back` | Backstitch | `t`, `points` (two or more) |
+| `knot` | French knot | `x`, `y`, `t`, `wraps` (1 to 3) |
+
+Rules:
+
+- Cells run from (0, 0) top left to (width − 1, height − 1). Backstitch points and knots sit on grid intersections (0 to width, 0 to height), in steps of 0.5.
+- `t` is an index into the one shared `palette`.
+- A cell holding any partial stitch has `-1` in `full`. A cell can hold up to four quarters.
+- `strands` gives defaults per type; any stitch may override with its own `strands`.
+- Draw order: full, partial, backstitch, knots.
 - `palette` stores name and hex as at export, so files still render if the reference table changes.
-- `source.thumbnail` is optional and at most 400 px on its long edge.
-- Any breaking change bumps `version` and adds a migration in `export/stitch_json.py`. Unknown fields are ignored on import.
+- `source.thumbnail` (at most 400 px) is always written; `source.image` (the original photo, at most 2,000 px) is optional. Re-converting replaces `full` only and keeps partials, backstitch and knots.
+- `meta` and `view` are optional. Undo history, selection and clipboard are never stored.
+- Validate on import against `docs/stitch.schema.json` (JSON Schema). Report every error with its path, such as `stitches.back[3].points[1]`, and never open a half-valid file.
+- **Unknown fields are preserved** and written back unchanged on save; keep them in `Pattern.extra`.
+- Any breaking change bumps `version` and adds a migration in `export/stitch_json.py`.
 
 ## Inventory CSV
 
