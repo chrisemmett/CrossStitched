@@ -1013,3 +1013,48 @@ main.editor-page {
 .nowrap {
   white-space: nowrap;
 }
+
+.chart-options {
+  margin: 1.5rem 0;
+}
+
+.chart-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  align-items: flex-start;
+}
+
+.chart-form button {
+  align-self: flex-end;
+}
+
+.chart-form fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.chart-form legend {
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+}
+
+.stack-form {
+  display: grid;
+  gap: 0.35rem;
+  max-width: 28rem;
+  margin-top: 0.75rem;
+}
+
+.stack-form button {
+  justify-self: start;
+  margin-top: 0.5rem;
+}
+
+.credits summary {
+  cursor: pointer;
+  margin-top: 1rem;
+}
