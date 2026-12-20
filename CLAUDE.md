@@ -4,7 +4,7 @@ Guidance for Claude when working in this repository.
 
 ## What this is
 
-CrossStitched is a Python web app that turns a photo into a cross stitch chart using only DMC threads from the user's own inventory. The user converts an image to a stitch grid, edits it by hand (paint, erase, fill), and exports it as a printable PDF chart or a `.stitch.json` file that reopens in the editor.
+CrossStitched is a Python web app that turns a photo into a cross stitch chart using only DMC threads from the user's own inventory. The user converts an image to a stitch grid, edits it by hand (paint, erase, fill, part stitches, backstitch, French knots, select and paste), and exports it as a printable PDF chart or a `.stitch.json` file that reopens in the editor.
 
 The primary user is one stitcher who knows DMC numbers well but is not technical. Every setting needs a sensible default and a live preview.
 
@@ -139,6 +139,32 @@ Rules:
 - Validate on import against `docs/stitch.schema.json` (JSON Schema). Files may name it in a `"$schema"` field so editors check them as they type. Report every error with its path, such as `stitches.back[3].points[1]`, and never open a half-valid file.
 - **Unknown fields are preserved** and written back unchanged on save; keep them in `Pattern.extra`.
 - Any breaking change bumps `version` and adds a migration in `export/stitch_json.py`.
+
+## Part stitches, backstitch and French knots (epic #13)
+
+The spec's Editor and PDF sections are the source of truth; the rules that are easy to get wrong:
+
+Editor (`app/static/editor.js`):
+
+| Tool | Key | Behaviour |
+| --- | --- | --- |
+| Part stitch | Q | Options: half, quarter, three-quarter. The clicked corner zone of the cell sets direction: quarter goes in that corner; half is `\` for tl/br zones and `/` for tr/bl; three-quarter puts the short leg in the clicked corner and the long leg on the other diagonal. Placing one on a full stitch sets that cell's `full` to `-1`. |
+| Backstitch | B | One click per point, snapped to intersections (Alt adds cell centres and edge midpoints). Double-click or Enter finishes; Esc cancels; Shift locks to 0°, 45° or 90°. |
+| French knot | K | One click on a grid point (Alt for cell centres). Option: wraps 1 to 3, default 2. |
+
+- Every tool's options bar shows strands, defaulting to `strands` for that type.
+- Erase and Picker act on the top layer under the cursor: knot, then backstitch, then part stitch, then full.
+- Fill works on full stitches only. Select, copy, paste, move and flip carry every layer; backstitch and knots go with a selection only when wholly inside it. Replace all swaps a thread across all types.
+- Backstitch and knot layers can be shown, faded or hidden; hidden layers can't be edited.
+
+PDF (`app/export/pdf.py`):
+
+- Full: symbol on a light tint. Half: diagonal plus half-size symbol. Quarter: quarter-size symbol in its corner. Three-quarter: ~60% symbol in the larger triangle plus a fine long-leg diagonal.
+- Backstitch: solid line in the thread colour, width by strands. In black and white each backstitch thread gets its own dash pattern; beyond eight, label lines with key numbers.
+- French knot: ~1.2 mm filled circle; in black and white each knot thread gets its own marker (solid, ring, ring with dot, ...).
+- The key has three parts: cross stitches (count per type), backstitch (length in cm), French knots (count, wraps); every row shows DMC, name and strands.
+- Optional overlay pages repeat backstitch and knots over faded cross stitches.
+- Skein estimates count half as 0.5 of a full stitch, quarter 0.25, three-quarter 0.75, knot about 1, backstitch about 1 per 3 cells of length. These are estimates and must be editable in Settings.
 
 ## Inventory CSV
 
