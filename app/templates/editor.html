@@ -8,17 +8,23 @@
   "erase": "M7 21h12M5 15l8-8 6 6-6 6H9l-4-4z",
   "fill": "M5 11l7-7 7 7-7 7-7-7zM19 15s2 2.5 2 4a2 2 0 01-4 0c0-1.5 2-4 2-4z",
   "picker": "M14 4l6 6-2 2-6-6 2-2zM12 8l-8 8v4h4l8-8",
+  "select": "M4 4h3M10 4h4M17 4h3v3M20 10v4M20 17v3h-3M14 20h-4M7 20H4v-3M4 14v-4M4 7V4",
+  "half": "M4 4h16v16H4zM5 19L19 5",
+  "quarter": "M4 4h16v16H4zM5 19l7-7",
+  "three": "M4 4h16v16H4zM5 19L19 5M5 5l7 7",
+  "back": "M3 18l6-8 6 4 6-9",
+  "knot": "M12 12m-4 0a4 4 0 108 0a4 4 0 10-8 0",
 } %}
 {% macro icon(path) %}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ path }}"/></svg>{% endmacro %}
 {% block content %}
 <div class="editor" data-editor data-pattern-url="/api/patterns/{{ id }}">
   <div class="editor-heading">
     <h1>Edit {{ pattern.name }}</h1>
-    <a href="/patterns/{{ id }}">Back to pattern</a>
+    <span class="editor-links">{% if has_picture %}<a href="/patterns/{{ id }}/reconvert">Re-convert…</a> {% endif %}<a href="/patterns/{{ id }}">Back to pattern</a></span>
   </div>
 
   <div class="editor-tools" role="toolbar" aria-label="Tools" aria-orientation="vertical">
-    {% for id_, label, key in [("paint", "Paint", "P"), ("erase", "Erase", "E"), ("fill", "Fill", "F"), ("picker", "Picker", "I")] %}
+    {% for id_, label, key in [("paint", "Paint", "P"), ("erase", "Erase", "E"), ("fill", "Fill", "F"), ("picker", "Picker", "I"), ("select", "Select", "S"), ("half", "Half", "H"), ("quarter", "Quarter", "Q"), ("three", "¾ stitch", "T"), ("back", "Backstitch", "B"), ("knot", "Knot", "K")] %}
     <button type="button" class="tool" data-tool="{{ id_ }}" aria-pressed="{{ 'true' if id_ == 'paint' else 'false' }}"
             title="{{ label }} ({{ key }})" aria-keyshortcuts="{{ key }}">{{ icon(icons[id_]) }}<span>{{ label }}</span></button>
     {% endfor %}
@@ -47,8 +53,10 @@
           </select>
         </label>
         <label class="choice"><input type="checkbox" data-control="grid" checked> Gridlines</label>
+        {% if has_picture %}
         <label class="choice"><input type="checkbox" data-control="overlay"> Photo on top</label>
         <button type="button" class="secondary" data-control="compare" title="Hold to see the photo (hold C)">Hold to compare</button>
+        {% endif %}
         <div class="zoom" role="group" aria-label="Zoom">
           <button type="button" data-control="zoom-out" aria-label="Zoom out" title="Zoom out (−)">−</button>
           <output data-control="zoom-level" aria-live="polite">100%</output>
@@ -57,10 +65,40 @@
         </div>
       </div>
     </div>
+    <div class="tool-options" data-for="half quarter three back knot" hidden>
+      <span data-for="half" class="option-group" role="group" aria-label="Half stitch direction">
+        <button type="button" class="secondary" data-half-dir="/" aria-pressed="true" title="Bottom left to top right">Half /</button>
+        <button type="button" class="secondary" data-half-dir="\" aria-pressed="false" title="Top left to bottom right">Half \</button>
+      </span>
+      <span data-for="quarter three" class="muted">Click in the corner the short leg goes to.</span>
+      <span data-for="back" class="muted">Click point to point. Click the last point again, double-click or press Enter to finish.</span>
+      <label data-for="knot" class="bar-label">Wraps
+        <select data-control="wraps"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select>
+      </label>
+      <label class="bar-label">Strands
+        <select data-control="strands-override">
+          <option value="0">Pattern default</option>
+          {% for n in range(1, 7) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <div class="selection-bar" data-selection-bar hidden>
+      <button type="button" class="secondary" data-control="sel-copy" title="Copy (Ctrl+C)">Copy</button>
+      <button type="button" class="secondary" data-control="sel-cut" title="Cut (Ctrl+X)">Cut</button>
+      <button type="button" class="secondary" data-control="sel-delete" title="Delete (Delete)">Delete</button>
+      <button type="button" class="secondary" data-control="sel-paste" title="Paste (Ctrl+V)">Paste</button>
+      <span class="bar-divider" aria-hidden="true"></span>
+      <button type="button" class="secondary" data-control="sel-flip-h" title="Flip left to right (H)">Flip ↔</button>
+      <button type="button" class="secondary" data-control="sel-flip-v" title="Flip top to bottom (V)">Flip ↕</button>
+      <button type="button" data-control="sel-place" title="Place (Enter)">Place</button>
+      <button type="button" class="secondary" data-control="sel-cancel" title="Cancel (Esc)">Cancel</button>
+      <label class="choice"><input type="checkbox" data-control="paste-erases"> Empty squares erase when pasting</label>
+    </div>
+    <p class="editor-message muted" data-message role="status" aria-live="polite"></p>
     <div class="editor-stage">
       <canvas tabindex="0" role="img" aria-label="Pattern, {{ pattern.width }} by {{ pattern.height }} stitches"></canvas>
     </div>
-    <p class="editor-help muted">Space and drag, or two fingers, to move around. Ctrl and scroll, or pinch, to zoom.</p>
+    <p class="editor-help muted">Space and drag, or two fingers, to move around. Ctrl and scroll, or pinch, to zoom. With Select (S), drag to select, Shift and drag to add, drag a selection to move it. Erase removes every kind of stitch under it. Without a mouse: click or Tab to the pattern, move with the arrow keys (Shift for 10) and press Enter to use the tool.</p>
   </section>
 
   <aside class="editor-threads" aria-labelledby="threads-heading">
@@ -69,6 +107,15 @@
     <p class="muted hint">Right-click a thread, or use its ⋯ button, to highlight, replace or remove it.</p>
     <ul class="thread-list" data-thread-list></ul>
     <button type="button" class="add-thread" data-control="add-thread">+ Add thread</button>
+    <details class="strands-panel">
+      <summary>Strands</summary>
+      <p class="muted hint">How many strands each kind of stitch uses, unless a stitch says otherwise. Used for the thread estimates.</p>
+      {% for kind, label in [("full", "Full stitches"), ("partial", "Partial stitches"), ("back", "Backstitch"), ("knot", "French knots")] %}
+      <label class="strand-row">{{ label }}
+        <select data-strands="{{ kind }}">{% for n in range(1, 7) %}<option value="{{ n }}"{% if pattern.strands[kind] == n %} selected{% endif %}>{{ n }}</option>{% endfor %}</select>
+      </label>
+      {% endfor %}
+    </details>
     <template data-thread-template>
       <li class="thread-row">
         <button type="button" class="thread" aria-pressed="false">

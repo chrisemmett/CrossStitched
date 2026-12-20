@@ -1,4 +1,4 @@
-"""The settings page: stitches per skein and her own thread colours."""
+"""The settings page: stitches per skein and the user's own thread colours."""
 
 import sqlite3
 from typing import Annotated
@@ -8,6 +8,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import ValidationError
 
 from app import db
+from app.api import charts
 from app.api import inventory as inv
 from app.core.dmc import reference
 from app.core.inventory import dmc_sort_key, normalise_hex
@@ -21,6 +22,7 @@ def render_settings(request: Request, conn: sqlite3.Connection, **extra: object)
     overridden = [inv.shade_out(conn, code) for code in sorted(overrides, key=dmc_sort_key)]
     context = {
         "stitches_per_skein": inv.get_stitches_per_skein(conn),
+        "chart_defaults": charts.get_defaults(conn),
         "overridden": overridden,
         "reference_shades": sorted(reference().items(), key=lambda kv: dmc_sort_key(kv[0])),
         "message": None,
@@ -46,6 +48,21 @@ def settings_skeins(
         )
     db.set_setting(conn, inv.STITCHES_PER_SKEIN_KEY, str(settings.stitches_per_skein))
     return render_settings(request, conn, message="Stitches per skein saved.")
+
+
+@router.post("/settings/chart", response_class=HTMLResponse)
+def settings_chart(
+    request: Request,
+    conn: Conn,
+    author: Annotated[str, Form()] = "",
+    copyright: Annotated[str, Form()] = "",
+) -> HTMLResponse:
+    try:
+        defaults = charts.ChartDefaults(author=author, copyright=copyright)
+    except ValidationError:
+        return render_settings(request, conn, error="That name or copyright line is too long.")
+    charts.set_defaults(conn, defaults)
+    return render_settings(request, conn, message="Chart name and copyright saved.")
 
 
 @router.post("/settings/shades", response_class=HTMLResponse)

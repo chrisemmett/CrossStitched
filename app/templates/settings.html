@@ -17,6 +17,18 @@
   <p class="muted">Used to work out skeins needed. 1,600 is a rough figure for 14 count fabric with 2 strands; change it if your own experience differs.</p>
 </section>
 
+<section class="panel" aria-labelledby="chart-defaults-heading">
+  <h2 id="chart-defaults-heading">Printed charts</h2>
+  <p>Put on the cover and at the foot of every page, unless a pattern has its own.</p>
+  <form method="post" action="/settings/chart" class="stack-form">
+    <label for="chart-author">Designed by</label>
+    <input id="chart-author" name="author" value="{{ chart_defaults.author }}" maxlength="200" placeholder="Your name">
+    <label for="chart-copyright">Copyright line</label>
+    <input id="chart-copyright" name="copyright" value="{{ chart_defaults.copyright }}" maxlength="300" placeholder="© Your name">
+    <button type="submit">Save</button>
+  </form>
+</section>
+
 <section class="panel" aria-labelledby="colours-heading">
   <h2 id="colours-heading">Thread colours</h2>
   <p>DMC publishes no official screen colours, so some shades may look wrong next to the real thread. Set your own colour for any shade; it is used everywhere in the app.</p>

@@ -1,7 +1,7 @@
 """The conversion pipeline: image in, stitch grid and palette out.
 
 Steps: crop, resize with area averaging (one pixel becomes one stitch), convert
-to CIELAB, match to her threads with CIEDE2000, reduce to N threads,
+to CIELAB, match to the owned threads with CIEDE2000, reduce to N threads,
 optionally dither, optionally tidy stray stitches.
 """
 
@@ -44,6 +44,7 @@ class ConvertSettings:
     tidy: int = 0
     dither: bool = False
     crop: Crop | None = None
+    height: int | None = None  # set only when re-converting, so the grid keeps its exact size
 
     def __post_init__(self) -> None:
         if not MIN_WIDTH <= self.width <= MAX_WIDTH:
@@ -52,6 +53,8 @@ class ConvertSettings:
             raise ValueError(f"Colours must be {MIN_COLOURS} to {MAX_COLOURS}.")
         if self.tidy not in TIDY_LEVELS:
             raise ValueError("Tidy must be off, 1 or 2.")
+        if self.height is not None and not 1 <= self.height <= 4 * MAX_WIDTH:
+            raise ValueError("Grid height is out of range.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,7 +109,9 @@ def grid_size(source_width: int, source_height: int, width: int) -> tuple[int, i
     return width, max(1, round(width * source_height / source_width))
 
 
-def crop_and_resize(rgba: RGBA, width: int, crop: Crop | None = None) -> RGBA:
+def crop_and_resize(
+    rgba: RGBA, width: int, crop: Crop | None = None, height: int | None = None
+) -> RGBA:
     """Crop, then shrink to `width` stitches wide with a box filter (area averaging).
 
     Colours are averaged premultiplied by alpha, so transparent pixels don't
@@ -120,15 +125,15 @@ def crop_and_resize(rgba: RGBA, width: int, crop: Crop | None = None) -> RGBA:
             raise ValueError("The crop must lie inside the picture.")
         rgba = rgba[crop.top : crop.bottom, crop.left : crop.right]
         h, w = rgba.shape[:2]
-    size = grid_size(w, h, width)
+    size = (width, height) if height is not None else grid_size(w, h, width)
     image = Image.fromarray(np.ascontiguousarray(rgba), mode="RGBA").convert("RGBa")
     return np.asarray(image.resize(size, Image.Resampling.BOX).convert("RGBA"), dtype=np.uint8)
 
 
 def convert(rgba: RGBA, threads: Sequence[DmcShade], settings: ConvertSettings) -> ConversionResult:
-    """Turn an RGBA image into a stitch grid using only `threads` (her inventory).
+    """Turn an RGBA image into a stitch grid using only `threads` (the inventory).
 
-    `threads` must already carry her colour overrides.
+    `threads` must already carry the user's colour overrides.
     """
     if not threads:
         raise ValueError("Add some threads to your inventory first.")
@@ -143,7 +148,7 @@ def convert(rgba: RGBA, threads: Sequence[DmcShade], settings: ConvertSettings) 
             f"so the pattern uses at most {n}."
         )
 
-    small = crop_and_resize(rgba, settings.width, settings.crop)
+    small = crop_and_resize(rgba, settings.width, settings.crop, settings.height)
     stitched = small[..., 3] >= ALPHA_THRESHOLD
     h, w = stitched.shape
     if not stitched.any():

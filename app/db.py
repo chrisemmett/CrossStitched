@@ -21,7 +21,7 @@ MIGRATIONS: list[str] = [
         value TEXT NOT NULL
     );
     """,
-    # 2: her thread inventory, and her corrections to reference colours.
+    # 2: the thread inventory, and the user's corrections to reference colours.
     """
     CREATE TABLE inventory (
         dmc      TEXT PRIMARY KEY,

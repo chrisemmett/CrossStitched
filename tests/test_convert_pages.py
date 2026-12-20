@@ -195,7 +195,7 @@ def test_default_settings_make_a_pattern_in_a_few_clicks(client: TestClient) -> 
     assert page.status_code == 200
     assert "<h1>Garden sunset</h1>" in page.text
     assert "100 × 60 stitches" in page.text
-    assert "Black" not in page.text  # 310 is owned but not needed
+    assert "<td>310</td>" not in page.text  # 310 is owned but not needed
     # The photo is let go once the pattern exists.
     assert client.get(f"/convert/{upload_id}").status_code == 404
     # And the home page lists it.

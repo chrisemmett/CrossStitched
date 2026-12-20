@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Blank canvas · CrossStitched{% endblock %}
+{% block content %}
+<h1>Start from a blank canvas</h1>
+<p>Draw a design by hand, with no photo. You can add, swap and remove threads in the editor at any time.</p>
+{% if error %}<div class="notice notice-error" role="alert">{{ error }}</div>{% endif %}
+<section class="panel">
+  <form method="post" action="/new/blank" class="stack-form blank-form" hx-boost="false">
+    <label for="name">Name</label>
+    <input id="name" name="name" type="text" maxlength="200" value="{{ form.name }}">
+
+    <fieldset>
+      <legend>Size in stitches</legend>
+      <div class="size-pair">
+        <label for="width">Width
+          <input id="width" name="width" type="number" min="{{ limits.min }}" max="{{ limits.max }}" step="1" value="{{ form.width }}" required>
+        </label>
+        <span aria-hidden="true">×</span>
+        <label for="height">Height
+          <input id="height" name="height" type="number" min="{{ limits.min }}" max="{{ limits.max }}" step="1" value="{{ form.height }}" required>
+        </label>
+      </div>
+      <p class="muted hint">{{ limits.min }} to {{ limits.max }} stitches each way.</p>
+    </fieldset>
+
+    <label for="fabric_count">Fabric</label>
+    <select id="fabric_count" name="fabric_count">
+      {% for c in fabric_counts %}<option value="{{ c }}"{% if c|string == form.fabric_count|string %} selected{% endif %}>{{ c }} count</option>{% endfor %}
+    </select>
+
+    <label for="fabric_colour">Fabric colour</label>
+    <input id="fabric_colour" name="fabric_colour" type="color" value="{{ form.fabric_colour }}">
+
+    <label for="threads">Starting threads</label>
+    <input id="threads" name="threads" type="text" value="{{ form.threads }}" aria-describedby="threads-hint" autocomplete="off" required>
+    <p id="threads-hint" class="muted hint">DMC numbers, separated by commas, such as <code>310, blanc, 321</code>.
+      {% if full_range %}Any DMC thread works, as you haven't imported an inventory.{% else %}Only threads in your <a href="/inventory">inventory</a> ({{ owned|length }}).{% endif %}</p>
+
+    <div class="form-actions">
+      <button type="submit">Create and open the editor</button>
+      <a href="/convert">Use a photo instead</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

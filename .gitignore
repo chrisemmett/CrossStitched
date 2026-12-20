@@ -24,3 +24,6 @@ inventory*.csv
 .vscode/
 .idea/
 .DS_Store
+
+# README screenshots (made from public test images, never personal photos)
+!docs/screenshots/*.png

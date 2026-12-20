@@ -169,7 +169,7 @@ def threads_of(doc: dict) -> list[dict]:
     return [{"dmc": t["dmc"], "symbol": t["symbol"]} for t in doc["palette"]]
 
 
-def test_editor_page_offers_her_inventory(client: TestClient, pattern_id: int) -> None:
+def test_editor_page_offers_the_inventory(client: TestClient, pattern_id: int) -> None:
     html = client.get(f"/patterns/{pattern_id}/edit").text
     data = json.loads(html.split("data-editor-data>")[1].split("</script>")[0])
     assert sorted(data["owned"]) == ["310", "321", "820", "blanc"]
@@ -187,7 +187,7 @@ def test_editor_page_offers_every_shade_with_no_inventory(client: TestClient) ->
     assert len(data["addable"]) == 454
 
 
-def test_patch_adds_a_thread_with_her_colour(client: TestClient, pattern_id: int) -> None:
+def test_patch_adds_a_thread_with_the_user_colour(client: TestClient, pattern_id: int) -> None:
     client.put("/api/shades/310", json={"hex": "#101820"})
     doc = current(client, pattern_id)
     palette = [*threads_of(doc), {"dmc": "310", "symbol": "✿"}]
@@ -277,3 +277,93 @@ def test_patch_refuses_more_than_60_threads(client: TestClient, pattern_id: int)
         f"/api/patterns/{pattern_id}", json={"palette": palette, "full": doc["stitches"]["full"]}
     )
     assert r.status_code == 422
+
+
+def test_editor_page_has_selection_tools(client: TestClient, pattern_id: int) -> None:
+    html = client.get(f"/patterns/{pattern_id}/edit").text
+    assert 'data-tool="select"' in html and 'aria-keyshortcuts="S"' in html
+    assert "data-selection-bar" in html
+    for control in ("copy", "cut", "delete", "paste", "flip-h", "flip-v", "place", "cancel"):
+        assert f'data-control="sel-{control}"' in html
+    assert 'data-control="paste-erases"' in html
+    assert "data-message" in html
+
+
+# Partial stitches, backstitch and knots (epic #13)
+
+
+def test_editor_page_has_the_other_stitch_tools(client: TestClient, pattern_id: int) -> None:
+    html = client.get(f"/patterns/{pattern_id}/edit").text
+    for tool, key in (
+        ("half", "H"),
+        ("quarter", "Q"),
+        ("three", "T"),
+        ("back", "B"),
+        ("knot", "K"),
+    ):
+        assert f'data-tool="{tool}"' in html and f'aria-keyshortcuts="{key}"' in html
+    assert 'data-half-dir="/"' in html and 'data-control="wraps"' in html
+    assert 'data-control="strands-override"' in html
+    for kind in ("full", "partial", "back", "knot"):
+        assert f'data-strands="{kind}"' in html
+
+
+def test_patch_saves_partials_backstitch_knots_and_strands(
+    client: TestClient, pattern_id: int
+) -> None:
+    doc = current(client, pattern_id)
+    full = doc["stitches"]["full"]
+    full[0] = full[1] = -1  # cells holding partial stitches have no full stitch
+    stitches = {
+        "half": [{"x": 0, "y": 0, "t": 0, "dir": "/"}],
+        "quarter": [{"x": 1, "y": 0, "t": 1, "corner": "tl", "strands": 1}],
+        "threeQuarter": [],
+        "back": [{"t": 2, "points": [[0, 0], [3, 0], [3, 2.5]], "note": "kept"}],
+        "knot": [{"x": 4.5, "y": 1, "t": 0, "wraps": 3}],
+    }
+    strands = {"full": 3, "partial": 2, "back": 2, "knot": 1}
+    r = client.patch(
+        f"/api/patterns/{pattern_id}",
+        json={"full": full, "stitches": stitches, "strands": strands},
+    )
+    assert r.status_code == 200, r.text
+    saved = current(client, pattern_id)
+    for key, value in stitches.items():
+        assert saved["stitches"][key] == value
+    assert saved["strands"] == strands
+    # A save of the full stitches alone leaves the other lists as they were.
+    r = client.patch(f"/api/patterns/{pattern_id}", json={"full": full})
+    assert r.status_code == 200
+    assert current(client, pattern_id)["stitches"]["back"] == stitches["back"]
+
+
+@pytest.mark.parametrize(
+    ("stitches", "path"),
+    [
+        ({"half": [{"x": 1, "y": 1, "t": 0, "dir": "/"}]}, "stitches.half[0]"),
+        ({"knot": [{"x": 0.25, "y": 0, "t": 0, "wraps": 2}]}, "stitches.knot[0].x"),
+        ({"back": [{"t": 9, "points": [[0, 0], [1, 1]]}]}, "stitches.back[0].t"),
+        (
+            {"threeQuarter": [{"x": 0, "y": 0, "t": 0, "dir": "/", "corner": "tr"}]},
+            "stitches.threeQuarter[0]",
+        ),
+    ],
+    ids=["over-a-full-stitch", "off-the-half-grid", "unknown-thread", "corner-on-the-long-leg"],
+)
+def test_patch_refuses_broken_stitches(
+    client: TestClient, pattern_id: int, stitches: dict, path: str
+) -> None:
+    doc = current(client, pattern_id)
+    full = list(doc["stitches"]["full"])
+    full[0] = -1
+    full[1 * doc["grid"]["width"] + 1] = 0  # (1, 1) keeps a full stitch
+    r = client.patch(f"/api/patterns/{pattern_id}", json={"full": full, "stitches": stitches})
+    assert r.status_code == 422, r.text
+    paths = [i["path"] for i in r.json()["detail"]["issues"]]
+    assert any(p.startswith(path) for p in paths), paths
+    assert current(client, pattern_id) == doc
+
+
+def test_patch_refuses_bad_strands(client: TestClient, pattern_id: int) -> None:
+    bad = {"full": 7, "partial": 2, "back": 1, "knot": 2}
+    assert client.patch(f"/api/patterns/{pattern_id}", json={"strands": bad}).status_code == 422

@@ -2,16 +2,48 @@
 
 Turn any photo into a cross stitch chart that uses only the DMC threads you already own.
 
-> **Status:** early development. The design is done; the code is next.
+![The pattern editor](docs/screenshots/editor.png)
 
 ## What it does
 
-1. **Load your inventory.** Import a CSV of the DMC threads in your stash.
-2. **Convert a photo.** Pick a grid size and how many colours you want. The app matches every stitch to the closest thread you own, judged by how colours look to the eye rather than raw RGB values.
-3. **Edit by hand.** Paint, erase and fill individual stitches, swap one thread for another, and undo anything.
-4. **Export.**
-   - **PDF chart** to stitch from: cover, thread key with stitch counts and skeins needed, and chart pages with symbols, bold 10 × 10 gridlines and row and column numbers.
-   - **`.stitch.json` file** that reopens the pattern exactly as you left it.
+1. **Load your inventory.** Import a CSV of the DMC threads in your stash. Until you do, every DMC colour counts as available.
+2. **Convert a photo**, or **start from a blank canvas** and draw your own design. Pick a grid size and how many colours you want; a live preview updates as you go. Every stitch is matched to the closest thread you own, judged by how colours look to the eye (CIEDE2000) rather than raw RGB values.
+3. **Edit by hand.** Paint, erase and fill; half, quarter and three-quarter stitches, backstitch and French knots; select, copy, paste, move and flip; swap or remove a thread everywhere at once. Everything can be undone, and work saves itself as you go.
+4. **Print and save.**
+   - **PDF chart** to stitch from: a cover, a thread key with stitch counts and skeins needed, a page map, and chart pages with symbols, bold 10 × 10 gridlines, row and column numbers and a two-square overlap between pages. In colour or black and white, on A4 or US Letter.
+   - **`.stitch.json` file** that reopens the pattern exactly as you left it, on this computer or another.
+
+| Convert a photo | The pattern | A printed chart page |
+| --- | --- | --- |
+| ![Converting a photo, with a live preview](docs/screenshots/convert.png) | ![A pattern's page, with the chart options](docs/screenshots/pattern.png) | ![A chart page from the PDF](docs/screenshots/chart.png) |
+
+## A short guide
+
+**Your threads.** Go to *Inventory* and import a CSV like the one below. Numbers the app doesn't know are listed and skipped. If a colour on screen doesn't match your real thread, open *Settings* and change that shade's colour; every pattern then uses yours. DMC publishes no official colour values, so the built-in ones are close approximations.
+
+**A new pattern from a photo.** Choose *New pattern*, pick a photo, then set:
+
+- *Grid width*: stitches across. The height follows the photo's shape. The finished size is shown for your fabric count.
+- *Colours*: how many threads to use, at most 60 so the chart symbols stay distinct in black and white.
+- *Tidy stray stitches*: removes lone stitches that are slow to stitch and hard to see.
+- *Blend colours*: dithering, for smoother shading at the cost of more single stitches.
+- *Trim the edges*: crop the photo.
+
+**A blank canvas.** Choose *Start from a blank canvas*, give the size in stitches and a few starting threads (DMC numbers, such as `310, blanc, 321`). Add more threads in the editor whenever you like.
+
+**The editor.** Pick a tool on the left (each has a one-letter shortcut, shown when you hover) and a thread on the right.
+
+- *Half*, *Quarter* and *¾ stitch*: click in the corner of the square where the short leg goes. Choose the half stitch direction above the canvas.
+- *Backstitch*: click from hole to hole; click the last point again, double-click or press Enter to finish the line.
+- *Knot*: click a hole to add a French knot, or click it again to remove it.
+- *Select* (S): drag to select, then copy, cut, delete, flip or drag to move. Pasting into another pattern brings its threads along, or swaps in the nearest thread you own.
+- *Strands* (on the right): how many strands each kind of stitch uses. The skein estimates follow it.
+- Ctrl+Z undoes and Ctrl+Y redoes. Space and drag (or two fingers) moves around; Ctrl and scroll (or pinch) zooms.
+- Without a mouse: Tab to the pattern, move with the arrow keys (Shift moves 10) and press Enter to use the tool.
+
+**Printing.** On a pattern's page, choose the paper, colour or black and white, and the square size, then *Download PDF chart*. The key says how many skeins of each thread to buy, and warns if you hold fewer than a pattern needs. Your name and a copyright line can go on every page: set defaults in *Settings*, or per pattern.
+
+**Keeping a copy.** *Download .stitch.json* saves the whole design. Open it again from the home page. The format is described in [CLAUDE.md](CLAUDE.md#the-stitchjson-format) and checked against [docs/stitch.schema.json](docs/stitch.schema.json).
 
 ## Inventory format
 
@@ -25,7 +57,9 @@ blanc,2
 3865,0.5
 ```
 
-## Running it locally
+## Running it
+
+### On your own computer
 
 Requires Python 3.12 and [uv](https://docs.astral.sh/uv/).
 
@@ -36,7 +70,16 @@ uv sync
 uv run uvicorn app.main:app --reload
 ```
 
-Then open http://localhost:8000.
+Then open http://localhost:8000. Your patterns are kept in `instance/crossstitched.db`.
+
+### With Docker
+
+```bash
+docker build -t crossstitched .
+docker run -d -p 8000:8000 -v crossstitched-data:/data crossstitched
+```
+
+To run it on a server behind HTTPS, see [docs/deploy.md](docs/deploy.md). It has no login, so keep it private or put a password in front of it.
 
 ## Development
 

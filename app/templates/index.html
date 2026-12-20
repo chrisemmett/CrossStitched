@@ -2,7 +2,7 @@
 {% block content %}
 <h1>Your patterns</h1>
 <p>Turn a photo into a cross stitch chart using DMC threads.</p>
-<p><a class="button" href="/convert">New pattern from a photo</a></p>
+<p class="button-row"><a class="button" href="/convert">New pattern from a photo</a> <a class="button secondary" href="/new/blank">Start from a blank canvas</a></p>
 {% if not has_threads %}
 <p class="muted">No threads imported yet, so new patterns use the full DMC range. <a href="/inventory">Import your inventory</a> to use only the threads you own.</p>
 {% endif %}
@@ -31,7 +31,7 @@
   {% for p in patterns %}
   {% set s = p.summary %}
   <li class="pattern-card">
-    <a class="pattern-thumb" href="/patterns/{{ p.id }}/edit" hx-boost="false">
+    <a class="pattern-thumb" href="/patterns/{{ p.id }}/edit" hx-boost="false" tabindex="-1" aria-hidden="true">
       {% if s.thumbnail %}<img src="/patterns/{{ p.id }}/thumbnail?v={{ p.modified | urlencode }}" alt="" loading="lazy">{% endif %}
     </a>
     <div class="pattern-info">
