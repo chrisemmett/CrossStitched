@@ -6,6 +6,7 @@ optionally dither, optionally tidy stray stitches.
 """
 
 import io
+import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
@@ -72,11 +73,32 @@ class ConversionResult:
         return int(self.grid.shape[1])
 
 
-def load_image(data: bytes) -> RGBA:
-    """Decode image bytes to an (h, w, 4) uint8 RGBA array, upright per its EXIF orientation."""
-    with Image.open(io.BytesIO(data)) as im:
-        upright = ImageOps.exif_transpose(im)
-        return np.asarray(upright.convert("RGBA"), dtype=np.uint8).copy()
+def load_image(data: bytes, max_side: int | None = None) -> RGBA:
+    """Decode image bytes to an (h, w, 4) uint8 RGBA array, upright per its EXIF orientation.
+
+    With `max_side`, the picture is shrunk to fit (alpha premultiplied, so
+    transparent areas don't darken edges). Raises ValueError for anything
+    that isn't a readable image, including suspiciously huge ones.
+    """
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(data)) as im:
+                if max_side is not None:
+                    im.draft("RGB", (max_side, max_side))  # fast JPEG decode at reduced size
+                upright = ImageOps.exif_transpose(im)
+                rgba = upright.convert("RGBA")
+    except (Image.DecompressionBombWarning, Image.DecompressionBombError) as e:
+        raise ValueError("That picture is too large to open safely.") from e
+    except (OSError, SyntaxError, ValueError) as e:
+        raise ValueError(
+            "That file isn't a picture this app can read. Try saving it as JPEG or PNG."
+        ) from e
+    if max_side is not None and max(rgba.size) > max_side:
+        premultiplied = rgba.convert("RGBa")
+        premultiplied.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+        rgba = premultiplied.convert("RGBA")
+    return np.asarray(rgba, dtype=np.uint8).copy()
 
 
 def grid_size(source_width: int, source_height: int, width: int) -> tuple[int, int]:
@@ -154,7 +176,7 @@ def convert(rgba: RGBA, threads: Sequence[DmcShade], settings: ConvertSettings) 
     counts = np.bincount(final[final != NO_STITCH], minlength=len(used))
 
     if len(used) < n:
-        notes.append(f"This picture only needed {len(used)} of your threads.")
+        notes.append(f"This picture only needed {len(used)} colours.")
 
     return ConversionResult(
         grid=final,

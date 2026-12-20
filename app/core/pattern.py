@@ -4,7 +4,7 @@ Every object carries an `extra` dict holding fields this version doesn't know
 about, so files edited by hand or by other tools lose nothing when re-saved.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -197,4 +197,82 @@ def pattern_from_conversion(
     )
 
 
-__all__ = ["NO_STITCH", "Pattern", "pattern_from_conversion"]
+def reconvert(
+    pattern: Pattern,
+    result: ConversionResult,
+    settings: ConvertSettings,
+    *,
+    now: str | None = None,
+) -> Pattern:
+    """Replace a pattern's full stitches with a new conversion, keeping everything else.
+
+    Partial stitches, backstitch and knots stay. Their threads stay in the
+    palette even if the new conversion doesn't use them, and every thread
+    keeps its symbol. Cells holding partial stitches are left empty in `full`,
+    as the format requires. The grid size must not change.
+    """
+    if result.grid.shape != pattern.full.shape:
+        raise ValueError(
+            f"The new conversion is {result.width} × {result.height} but the pattern is "
+            f"{pattern.width} × {pattern.height}; re-convert at the same width."
+        )
+    old = pattern.palette
+    kept_t = {s.t for s in (*pattern.half, *pattern.quarter, *pattern.three_quarter)}
+    kept_t |= {s.t for s in pattern.back} | {s.t for s in pattern.knot}
+
+    # New palette: the conversion's threads, then any thread only the other stitches use.
+    new_palette: list[Thread] = []
+    by_dmc: dict[str, int] = {}
+    old_by_dmc = {t.dmc: t for t in old}
+    for shade in result.palette:
+        previous = old_by_dmc.get(shade.dmc)
+        symbol = previous.symbol if previous else ""
+        extra = dict(previous.extra) if previous else {}
+        by_dmc[shade.dmc] = len(new_palette)
+        new_palette.append(Thread(shade.dmc, shade.name, shade.hex, symbol, extra))
+    for t in sorted(kept_t):
+        thread = old[t]
+        if thread.dmc not in by_dmc:
+            by_dmc[thread.dmc] = len(new_palette)
+            new_palette.append(
+                Thread(thread.dmc, thread.name, thread.hex, thread.symbol, dict(thread.extra))
+            )
+    if len(new_palette) > 60:
+        raise ValueError(
+            f"That would need {len(new_palette)} threads, counting those used by partial "
+            "stitches, backstitch and knots; the limit is 60. Choose fewer colours."
+        )
+    missing = [t for t in new_palette if not t.symbol]
+    for thread, symbol in zip(
+        missing, assign_symbols(len(missing), {t.symbol for t in new_palette}), strict=True
+    ):
+        thread.symbol = symbol
+
+    remap = {i: by_dmc[t.dmc] for i, t in enumerate(old) if t.dmc in by_dmc}
+    full = np.asarray(result.grid, dtype=np.int16).copy()
+    for s in (*pattern.half, *pattern.quarter, *pattern.three_quarter):
+        full[s.y, s.x] = NO_STITCH
+
+    def moved(stitch: Any) -> Any:
+        return replace(stitch, t=remap[stitch.t], extra=dict(stitch.extra))
+
+    return replace(
+        pattern,
+        modified=now or utc_now(),
+        full=full,
+        palette=new_palette,
+        settings=Settings(
+            settings.colours, settings.tidy, settings.dither, dict(pattern.settings.extra)
+        ),
+        half=[moved(s) for s in pattern.half],
+        quarter=[moved(s) for s in pattern.quarter],
+        three_quarter=[moved(s) for s in pattern.three_quarter],
+        back=[
+            replace(s, t=remap[s.t], points=list(s.points), extra=dict(s.extra))
+            for s in pattern.back
+        ],
+        knot=[moved(s) for s in pattern.knot],
+    )
+
+
+__all__ = ["NO_STITCH", "Pattern", "pattern_from_conversion", "reconvert"]
