@@ -14,8 +14,11 @@ from app.core.colour import hex_to_rgb
 from app.core.reduce import NO_STITCH
 
 CM_PER_INCH = 2.54
-# Stitches per chart page at the default (medium, 3 mm) cell size on A4, from the spec.
-PAGE_STITCHES_WIDE, PAGE_STITCHES_HIGH = 60, 85
+# Stitches per chart page at the default (medium, 3 mm) cell size on A4, and the rows and
+# columns each page repeats from its neighbour. Kept in step with app/export/pdf.py (a test
+# checks they agree).
+PAGE_STITCHES_WIDE, PAGE_STITCHES_HIGH = 61, 85
+PAGE_OVERLAP = 2
 WIDE_GRID_WARNING = 300
 
 
@@ -58,8 +61,14 @@ def finished_size(width: int, height: int, fabric_count: float) -> FinishedSize:
 
 
 def chart_pages(width: int, height: int) -> int:
-    """Roughly how many chart pages a grid needs at the default PDF settings."""
-    return math.ceil(width / PAGE_STITCHES_WIDE) * math.ceil(height / PAGE_STITCHES_HIGH)
+    """How many chart pages a grid needs at the default PDF settings."""
+
+    def along(total: int, per_page: int) -> int:
+        if total <= per_page:
+            return 1
+        return 1 + math.ceil((total - per_page) / (per_page - PAGE_OVERLAP))
+
+    return along(width, PAGE_STITCHES_WIDE) * along(height, PAGE_STITCHES_HIGH)
 
 
 def png_data_uri(rgb: NDArray[np.uint8]) -> str:
