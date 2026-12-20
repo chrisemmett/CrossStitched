@@ -110,6 +110,80 @@
     );
   }
 
+  // Partial stitches share a cell by its four corners: a quarter takes one, a three-quarter
+  // three (all but the corner opposite its short leg), a half stitch the whole cell.
+  const CORNERS = ["tl", "tr", "bl", "br"];
+  const OPPOSITE = { tl: "br", br: "tl", tr: "bl", bl: "tr" };
+  const PARTIAL_KINDS = ["half", "quarter", "threeQuarter"];
+  const LAYER_KINDS = ["half", "quarter", "threeQuarter", "back", "knot"];
+
+  function cornersOf(kind, s) {
+    if (kind === "half") return CORNERS;
+    if (kind === "quarter") return [s.corner];
+    return CORNERS.filter((c) => c !== OPPOSITE[s.corner]);
+  }
+
+  /** Which corner of its cell a point falls in; fx and fy are fractions of the cell. */
+  function cornerAt(fx, fy) {
+    return (fy < 0.5 ? "t" : "b") + (fx < 0.5 ? "l" : "r");
+  }
+
+  /** A three-quarter stitch's long leg is the diagonal that misses its short leg's corner. */
+  function longLegFor(corner) {
+    return corner === "tl" || corner === "br" ? "/" : "\\";
+  }
+
+  /** Grid points sit on intersections, cell centres and edge midpoints: steps of 0.5. */
+  function snapHalf(v) {
+    return Math.round(v * 2) / 2;
+  }
+
+  /** Does the segment (x0, y0)-(x1, y1) pass through the rectangle's inside? (Liang-Barsky) */
+  function segmentCrossesRect(x0, y0, x1, y1, rx0, ry0, rx1, ry1) {
+    let t0 = 0;
+    let t1 = 1;
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const eps = 1e-9;
+    for (const [p, q] of [
+      [-dx, x0 - rx0],
+      [dx, rx1 - x0],
+      [-dy, y0 - ry0],
+      [dy, ry1 - y0],
+    ]) {
+      if (Math.abs(p) < eps) {
+        if (q <= eps) return false;
+      } else {
+        const r = q / p;
+        if (p < 0) t0 = Math.max(t0, r);
+        else t1 = Math.min(t1, r);
+      }
+    }
+    return t1 - t0 > eps;
+  }
+
+  /** A stitch mirrored inside a clip `w` cells wide (`h` high when vertical). */
+  function flipStitch(kind, s, horizontal, w, h) {
+    const out = { ...s };
+    const swapDir = (d) => (d === "/" ? "\\" : "/");
+    const swapCorner = (c) =>
+      horizontal ? c[0] + (c[1] === "l" ? "r" : "l") : (c[0] === "t" ? "b" : "t") + c[1];
+    if (kind === "back") {
+      out.points = s.points.map(([x, y]) => (horizontal ? [w - x, y] : [x, h - y]));
+      return out;
+    }
+    if (kind === "knot") {
+      if (horizontal) out.x = w - s.x;
+      else out.y = h - s.y;
+      return out;
+    }
+    if (horizontal) out.x = w - 1 - s.x;
+    else out.y = h - 1 - s.y;
+    if (s.dir) out.dir = swapDir(s.dir);
+    if (s.corner) out.corner = swapCorner(s.corner);
+    return out;
+  }
+
   /** The cells of a clip flipped left to right (`h`) or top to bottom. */
   function flipClip(clip, horizontal) {
     const { w, h } = clip;
@@ -120,7 +194,11 @@
         cells[y * w + x] = clip.cells[from];
       }
     }
-    return { ...clip, cells };
+    const flipped = { ...clip, cells };
+    for (const kind of LAYER_KINDS) {
+      if (clip[kind]) flipped[kind] = clip[kind].map((s) => flipStitch(kind, s, horizontal, w, h));
+    }
+    return flipped;
   }
 
   /** Cell indices under a square brush of `size` stitches centred on (x, y), clipped to the grid. */
@@ -240,6 +318,13 @@
       this.selDrag = null; // a rectangle being dragged out
       this.floating = null; // a clip being placed: {clip, x, y, ax, ay, lifted}
       this.pasteErases = false;
+      this.layers = null; // {half, quarter, threeQuarter, back, knot}: never changed in place
+      this.partialAt = new Map(); // cell index -> [{kind, s}]
+      this.otherCounts = []; // per thread: partial stitches, backstitch segments and knots
+      this.halfDir = "/";
+      this.wraps = 2;
+      this.strandsOverride = 0; // 0: the pattern's default for the stitch type
+      this.line = null; // backstitch being drawn: {t, points}
       this.messageEl = root.querySelector("[data-message]");
       this.clipAvailable = false; // set once the clipboard is known to hold something
       this.data = JSON.parse(root.querySelector("[data-editor-data]").textContent);
@@ -255,6 +340,8 @@
       if (draft) {
         doc.palette = draft.palette;
         doc.stitches.full = draft.full;
+        for (const kind of LAYER_KINDS) doc.stitches[kind] = draft.layers[kind];
+        doc.strands = draft.strands;
       }
       this.w = doc.grid.width;
       this.h = doc.grid.height;
@@ -265,6 +352,8 @@
       this.fabric = hexToRgb(doc.fabric?.colour ?? "#F5F1E6");
       this.counts = this.palette.map(() => 0);
       for (const v of this.cells) if (v >= 0) this.counts[v]++;
+      this.strands = { full: 2, partial: 2, back: 1, knot: 2, ...(doc.strands || {}) };
+      this.setLayers(Object.fromEntries(LAYER_KINDS.map((k) => [k, doc.stitches[k] || []])));
       this.colour = this.palette.length ? 0 : NO_STITCH;
       this.buildThreadList();
 
@@ -333,6 +422,7 @@
       const old = this.cells[i];
       if (old === v) return;
       if (v !== NO_STITCH && !this.usable(v)) return;
+      if (v !== NO_STITCH && this.partialAt.has(i)) this.clearPartials(i);
       if (this.stroke && !this.stroke.has(i)) this.stroke.set(i, old);
       if (old >= 0) this.counts[old]--;
       if (v >= 0) this.counts[v]++;
@@ -358,17 +448,28 @@
 
     beginStroke() {
       this.stroke = new Map();
+      this.strokeLayers = this.layers;
     }
 
-    /** One stroke (or one fill) is one undo step. */
-    endStroke() {
+    /** One stroke (or one fill, paste or move) is one undo step, every stitch type included.
+     * `prefix` steps (threads added for a paste) go first in the same step. */
+    endStroke(prefix = []) {
       const changes = this.stroke;
+      const layersBefore = this.strokeLayers;
       this.stroke = null;
-      if (!changes || !changes.size) return;
-      const idx = Int32Array.from(changes.keys());
-      const before = Int16Array.from(changes.values());
-      const after = Int16Array.from(idx, (i) => this.cells[i]);
-      this.pushStep({ kind: "cells", idx, before, after });
+      this.strokeLayers = null;
+      const steps = [...prefix];
+      if (changes && changes.size) {
+        const idx = Int32Array.from(changes.keys());
+        const before = Int16Array.from(changes.values());
+        const after = Int16Array.from(idx, (i) => this.cells[i]);
+        steps.push({ kind: "cells", idx, before, after });
+      }
+      if (layersBefore && layersBefore !== this.layers) {
+        steps.push({ kind: "layers", before: layersBefore, after: this.layers });
+      }
+      if (steps.length === 1) this.pushStep(steps[0]);
+      else if (steps.length) this.pushStep({ kind: "group", steps });
     }
 
     pushStep(step) {
@@ -381,8 +482,11 @@
     /** Throw away a stroke in progress, as when a second finger turns it into a pinch. */
     cancelStroke() {
       const changes = this.stroke;
+      const layers = this.strokeLayers;
       this.stroke = null;
+      this.strokeLayers = null;
       if (changes) for (const [i, old] of changes) this.setCell(i, old);
+      if (layers && layers !== this.layers) this.setLayers(layers);
     }
 
     /** Steps are undone strictly in reverse, so a removed thread is back before its stitches. */
@@ -394,6 +498,15 @@
       }
       if (step.kind === "thread") {
         this.setRemoved(step.index, step[which]);
+        return;
+      }
+      if (step.kind === "layers") {
+        this.setLayers(step[which]);
+        return;
+      }
+      if (step.kind === "strands") {
+        this.strands = { ...step[which] };
+        this.showStrands();
         return;
       }
       const values = step[which];
@@ -424,6 +537,285 @@
       this.setStatus("Unsaved changes");
       this.scheduleDraft();
       this.scheduleSave(AUTOSAVE_MS);
+    }
+
+    // Partial stitches, backstitch and French knots
+
+    setLayers(layers) {
+      this.layers = layers;
+      this.partialAt = new Map();
+      for (const kind of PARTIAL_KINDS) {
+        for (const s of layers[kind]) {
+          const i = s.y * this.w + s.x;
+          const list = this.partialAt.get(i);
+          if (list) list.push({ kind, s });
+          else this.partialAt.set(i, [{ kind, s }]);
+        }
+      }
+      this.countsDirty = true;
+      this.requestRender();
+    }
+
+    /** A new layers object with some lists changed. */
+    withLayers(changes) {
+      return { ...this.layers, ...changes };
+    }
+
+    clearPartials(i) {
+      const gone = new Set(this.partialAt.get(i).map((p) => p.s));
+      const changes = {};
+      for (const kind of PARTIAL_KINDS) {
+        if (this.layers[kind].some((s) => gone.has(s))) {
+          changes[kind] = this.layers[kind].filter((s) => !gone.has(s));
+        }
+      }
+      this.setLayers(this.withLayers(changes));
+    }
+
+    strandsField(kind) {
+      return this.strandsOverride ? { strands: this.strandsOverride } : {};
+    }
+
+    /** Place a partial stitch, clearing whatever shares its corners and the full stitch. */
+    placePartial(kind, x, y, stitch) {
+      this.addPartial(kind, { x, y, ...stitch, ...this.strandsField(kind) });
+    }
+
+    addPartial(kind, s) {
+      const { x, y } = s;
+      if (x < 0 || y < 0 || x >= this.w || y >= this.h || !this.usable(s.t)) return;
+      const i = y * this.w + x;
+      const mine = new Set(cornersOf(kind, s));
+      const existing = this.partialAt.get(i) || [];
+      if (
+        existing.some(
+          (p) =>
+            p.kind === kind &&
+            p.s.t === s.t &&
+            p.s.dir === s.dir &&
+            p.s.corner === s.corner,
+        )
+      ) {
+        return; // already there
+      }
+      const gone = new Set(
+        existing.filter((p) => cornersOf(p.kind, p.s).some((c) => mine.has(c))).map((p) => p.s),
+      );
+      const changes = {};
+      for (const k of PARTIAL_KINDS) {
+        const list = gone.size ? this.layers[k].filter((q) => !gone.has(q)) : this.layers[k];
+        changes[k] = k === kind ? [...list, s] : list;
+      }
+      if (this.cells[i] !== NO_STITCH) this.setCell(i, NO_STITCH);
+      this.setLayers(this.withLayers(changes));
+    }
+
+    /** Everything inside the square (x0, y0)-(x1, y1), in stitches: partials in its cells,
+     * knots on or in it, backstitch segments crossing it. Returns true if anything went. */
+    eraseLayersIn(x0, y0, x1, y1) {
+      const changes = {};
+      for (const kind of PARTIAL_KINDS) {
+        const kept = this.layers[kind].filter((s) => s.x < x0 || s.x >= x1 || s.y < y0 || s.y >= y1);
+        if (kept.length !== this.layers[kind].length) changes[kind] = kept;
+      }
+      const knots = this.layers.knot.filter((k) => k.x < x0 || k.x > x1 || k.y < y0 || k.y > y1);
+      if (knots.length !== this.layers.knot.length) changes.knot = knots;
+      let backChanged = false;
+      const back = [];
+      for (const line of this.layers.back) {
+        let run = [line.points[0]];
+        let cut = false;
+        for (let k = 1; k < line.points.length; k++) {
+          const [ax, ay] = line.points[k - 1];
+          const [bx, by] = line.points[k];
+          if (segmentCrossesRect(ax, ay, bx, by, x0, y0, x1, y1)) {
+            cut = true;
+            if (run.length > 1) back.push({ ...line, points: run });
+            run = [line.points[k]];
+          } else {
+            run.push(line.points[k]);
+          }
+        }
+        if (!cut) back.push(line);
+        else {
+          backChanged = true;
+          if (run.length > 1) back.push({ ...line, points: run });
+        }
+      }
+      if (backChanged) changes.back = back;
+      if (!Object.keys(changes).length) return false;
+      this.setLayers(this.withLayers(changes));
+      return true;
+    }
+
+    toggleKnot(p) {
+      if (p.x < 0 || p.y < 0 || p.x > this.w || p.y > this.h) return;
+      const here = this.layers.knot.filter((k) => k.x === p.x && k.y === p.y);
+      this.beginStroke();
+      if (here.length) {
+        this.setLayers(this.withLayers({ knot: this.layers.knot.filter((k) => !here.includes(k)) }));
+      } else if (this.usable(this.colour)) {
+        const knot = { x: p.x, y: p.y, t: this.colour, wraps: this.wraps, ...this.strandsField("knot") };
+        this.setLayers(this.withLayers({ knot: [...this.layers.knot, knot] }));
+      }
+      this.endStroke();
+    }
+
+    /** Backstitch: each click adds a point; clicking the last point again, Enter or Esc ends. */
+    backstitchClick(p) {
+      if (p.x < 0 || p.y < 0 || p.x > this.w || p.y > this.h) return;
+      const line = this.line;
+      if (!line) {
+        if (!this.usable(this.colour)) return;
+        this.line = { t: this.colour, points: [[p.x, p.y]] };
+        this.say("Click the next point. Click the last point again, or press Enter, to finish.");
+      } else {
+        const [lx, ly] = line.points[line.points.length - 1];
+        if (lx === p.x && ly === p.y) this.finishLine();
+        else line.points.push([p.x, p.y]);
+      }
+      this.requestRender();
+    }
+
+    finishLine() {
+      const line = this.line;
+      this.line = null;
+      this.say("");
+      if (line && line.points.length > 1) {
+        this.beginStroke();
+        const back = { t: line.t, points: line.points, ...this.strandsField("back") };
+        this.setLayers(this.withLayers({ back: [...this.layers.back, back] }));
+        this.endStroke();
+      }
+      this.requestRender();
+    }
+
+    /** Stitch counts for every thread, other stitch types included. */
+    countOthers() {
+      const counts = new Array(this.palette.length).fill(0);
+      for (const kind of PARTIAL_KINDS) for (const s of this.layers[kind]) counts[s.t]++;
+      for (const k of this.layers.knot) counts[k.t]++;
+      for (const b of this.layers.back) counts[b.t] += b.points.length - 1;
+      this.otherCounts = counts;
+    }
+
+    layersUsing(t) {
+      return LAYER_KINDS.some((kind) => this.layers[kind].some((s) => s.t === t));
+    }
+
+    setStrands(kind, n) {
+      const before = { ...this.strands };
+      this.strands = { ...this.strands, [kind]: n };
+      this.pushStep({ kind: "strands", before, after: { ...this.strands } });
+    }
+
+    showStrands() {
+      for (const kind of ["full", "partial", "back", "knot"]) {
+        const el = this.root.querySelector(`[data-strands=${kind}]`);
+        if (el) el.value = String(this.strands[kind]);
+      }
+      const override = this.root.querySelector("[data-control=strands-override]");
+      if (override) {
+        const kind = { half: "partial", quarter: "partial", three: "partial", back: "back", knot: "knot" }[this.tool];
+        if (kind) override.options[0].textContent = `Pattern default (${this.strands[kind]})`;
+      }
+    }
+
+    /** Partials, backstitch and knots on the canvas, in that order, over the full stitches. */
+    drawLayers(x0, y0, x1, y1, gx, gy, L = this.layers, dx = 0, dy = 0, hexOf = null) {
+      const cs = this.cellCss() * this.dpr;
+      const ctx = this.ctx;
+      const colour = (t) => {
+        if (hexOf) return hexOf(t);
+        const th = this.palette[t];
+        if (!th) return "#000";
+        if (this.highlight !== null && t !== this.highlight) return `rgb(${th.faded.join(",")})`;
+        return th.hex;
+      };
+      const px = (x) => this.ox * this.dpr + (x + dx) * cs;
+      const py = (y) => this.oy * this.dpr + (y + dy) * cs;
+      const stroke = (width, t, path) => {
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        path();
+        ctx.strokeStyle = "rgba(0, 0, 0, 0.55)";
+        ctx.lineWidth = width + Math.max(1.5, this.dpr * 1.5);
+        ctx.stroke();
+        ctx.strokeStyle = colour(t);
+        ctx.lineWidth = width;
+        ctx.stroke();
+      };
+      const corner = { tl: [0, 0], tr: [1, 0], bl: [0, 1], br: [1, 1] };
+      const pw = Math.max(1.5 * this.dpr, cs * 0.2);
+      const inView = (s) =>
+        s.x + dx >= x0 - 1 && s.x + dx <= x1 && s.y + dy >= y0 - 1 && s.y + dy <= y1;
+      for (const s of L.half) {
+        if (!inView(s)) continue;
+        stroke(pw, s.t, () => {
+          if (s.dir === "/") {
+            ctx.moveTo(px(s.x), py(s.y + 1));
+            ctx.lineTo(px(s.x + 1), py(s.y));
+          } else {
+            ctx.moveTo(px(s.x), py(s.y));
+            ctx.lineTo(px(s.x + 1), py(s.y + 1));
+          }
+        });
+      }
+      for (const s of L.quarter) {
+        if (!inView(s)) continue;
+        const [cx, cy] = corner[s.corner];
+        stroke(pw, s.t, () => {
+          ctx.moveTo(px(s.x + cx), py(s.y + cy));
+          ctx.lineTo(px(s.x + 0.5), py(s.y + 0.5));
+        });
+      }
+      for (const s of L.threeQuarter) {
+        if (!inView(s)) continue;
+        const [cx, cy] = corner[s.corner];
+        stroke(pw, s.t, () => {
+          if (s.dir === "/") {
+            ctx.moveTo(px(s.x), py(s.y + 1));
+            ctx.lineTo(px(s.x + 1), py(s.y));
+          } else {
+            ctx.moveTo(px(s.x), py(s.y));
+            ctx.lineTo(px(s.x + 1), py(s.y + 1));
+          }
+          ctx.moveTo(px(s.x + cx), py(s.y + cy));
+          ctx.lineTo(px(s.x + 0.5), py(s.y + 0.5));
+        });
+      }
+      const bw = Math.max(2 * this.dpr, cs * 0.14);
+      const lines = this.line && !hexOf ? [...L.back, this.line] : L.back;
+      for (const b of lines) {
+        stroke(bw, b.t, () => {
+          b.points.forEach(([x, y], k) => (k ? ctx.lineTo(px(x), py(y)) : ctx.moveTo(px(x), py(y))));
+          if (b === this.line && this.hover && this.hoverPoint) {
+            ctx.lineTo(px(this.hoverPoint.x), py(this.hoverPoint.y));
+          }
+        });
+      }
+      const r = Math.max(2.5 * this.dpr, cs * 0.28);
+      for (const k of L.knot) {
+        const kx = k.x + dx;
+        const ky = k.y + dy;
+        if (kx < x0 - 1 || kx > x1 + 1 || ky < y0 - 1 || ky > y1 + 1) continue;
+        ctx.beginPath();
+        ctx.arc(px(k.x), py(k.y), r, 0, Math.PI * 2);
+        ctx.fillStyle = colour(k.t);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(0, 0, 0, 0.7)";
+        ctx.lineWidth = Math.max(1, this.dpr);
+        ctx.stroke();
+      }
+      // Where the next backstitch point or knot would go.
+      if (!hexOf && (this.tool === "back" || this.tool === "knot") && this.hoverPoint && !this.gesture) {
+        ctx.beginPath();
+        ctx.arc(px(this.hoverPoint.x), py(this.hoverPoint.y), Math.max(3 * this.dpr, cs * 0.12), 0, Math.PI * 2);
+        ctx.strokeStyle = "#0F6B66";
+        ctx.lineWidth = Math.max(2, 2 * this.dpr);
+        ctx.stroke();
+      }
     }
 
     // Threads
@@ -548,7 +940,7 @@
     }
 
     removeThread(i) {
-      if (this.counts[i] !== 0 || this.palette[i].removed) return;
+      if (this.counts[i] !== 0 || this.otherCounts[i] || this.palette[i].removed) return;
       this.setRemoved(i, true);
       this.pushStep({ kind: "thread", index: i, before: false, after: true });
     }
@@ -558,6 +950,10 @@
       if (from === to || !this.usable(from) || !this.usable(to)) return;
       this.beginStroke();
       for (let i = 0; i < this.cells.length; i++) if (this.cells[i] === from) this.setCell(i, to);
+      if (this.layersUsing(from)) {
+        const swap = (list) => list.map((s) => (s.t === from ? { ...s, t: to } : s));
+        this.setLayers(Object.fromEntries(LAYER_KINDS.map((k) => [k, swap(this.layers[k])])));
+      }
       this.endStroke();
     }
 
@@ -606,7 +1002,7 @@
       };
 
       const remove = dialog.querySelector("[data-action=remove]");
-      remove.disabled = n > 0;
+      remove.disabled = n > 0 || this.otherCounts[i] > 0;
       dialog.querySelector("[data-remove-hint]").textContent =
         n > 0
           ? "Replace or erase its stitches first; a thread with stitches can't be removed."
@@ -668,6 +1064,23 @@
 
     // Tools
 
+    /** Remember where the pointer is in grid units: the nearest half-step point (for
+     * backstitch and knots) and the position inside its cell (for partials). Returns true if
+     * the snapped point moved. */
+    trackPoint(clientX, clientY) {
+      const rect = this.canvas.getBoundingClientRect();
+      const size = this.cellCss();
+      const gx = (clientX - rect.left - this.ox) / size;
+      const gy = (clientY - rect.top - this.oy) / size;
+      const cx = Math.floor(gx);
+      const cy = Math.floor(gy);
+      this.pointerFraction = { x: cx, y: cy, fx: gx - cx, fy: gy - cy };
+      const p = { x: clamp(snapHalf(gx), 0, this.w), y: clamp(snapHalf(gy), 0, this.h) };
+      const moved = !this.hoverPoint || this.hoverPoint.x !== p.x || this.hoverPoint.y !== p.y;
+      this.hoverPoint = p;
+      return moved && (this.tool === "back" || this.tool === "knot");
+    }
+
     cellAt(clientX, clientY) {
       const rect = this.canvas.getBoundingClientRect();
       const size = this.cellCss();
@@ -682,25 +1095,61 @@
     }
 
     dab(c) {
+      if (this.tool === "half" || this.tool === "quarter" || this.tool === "three") {
+        this.dabPartial(c);
+        return;
+      }
       const value = this.tool === "erase" ? NO_STITCH : this.colour;
       if (this.tool === "paint" && value === NO_STITCH) return;
       for (const i of brushCells(c.x, c.y, this.brush, this.w, this.h)) this.setCell(i, value);
+      if (this.tool === "erase") {
+        const start = Math.floor((this.brush - 1) / 2);
+        const x0 = c.x - start;
+        const y0 = c.y - start;
+        this.eraseLayersIn(x0, y0, x0 + this.brush, y0 + this.brush);
+      }
+    }
+
+    dabPartial(c) {
+      if (!this.inGrid(c) || !this.usable(this.colour)) return;
+      const t = this.colour;
+      // Where in the cell the pointer is picks the corner; between cells, the cell centre.
+      const p = this.pointerFraction && this.pointerFraction.x === c.x && this.pointerFraction.y === c.y
+        ? this.pointerFraction
+        : { fx: 0.25, fy: 0.25 };
+      const corner = cornerAt(p.fx, p.fy);
+      if (this.tool === "half") this.placePartial("half", c.x, c.y, { t, dir: this.halfDir });
+      else if (this.tool === "quarter") this.placePartial("quarter", c.x, c.y, { t, corner });
+      else this.placePartial("threeQuarter", c.x, c.y, { t, dir: longLegFor(corner), corner });
     }
 
     startTool(c) {
+      if (this.tool === "back") {
+        this.backstitchClick(this.hoverPoint || { x: c.x, y: c.y });
+        return false;
+      }
+      if (this.tool === "knot") {
+        this.toggleKnot(this.hoverPoint || { x: c.x, y: c.y });
+        return false;
+      }
       if (!this.inGrid(c) && this.tool !== "paint" && this.tool !== "erase") return false;
       const i = c.y * this.w + c.x;
       if (this.tool === "picker") {
-        if (this.inGrid(c) && this.cells[i] >= 0) {
-          this.setColour(this.cells[i]);
-          this.setTool("paint");
+        const partial = this.partialAt.get(i);
+        const picked = this.inGrid(c) && this.cells[i] >= 0 ? this.cells[i] : partial ? partial[0].s.t : NO_STITCH;
+        if (picked >= 0) {
+          this.setColour(picked);
+          this.setTool(partial && this.cells[i] < 0 ? { half: "half", quarter: "quarter", threeQuarter: "three" }[partial[0].kind] : "paint");
         }
         return false;
       }
       if (this.tool === "fill") {
-        if (this.colour === NO_STITCH || this.cells[i] === this.colour) return false;
+        if (this.colour === NO_STITCH || this.cells[i] === this.colour || this.partialAt.has(i)) return false;
+        // Cells with partial stitches are walls, so a fill never wipes them out.
+        const walls = Int16Array.from(this.cells);
+        for (const j of this.partialAt.keys()) walls[j] = -3;
         this.beginStroke();
-        for (const j of floodRegion(this.cells, this.w, this.h, i)) this.setCell(j, this.colour);
+        for (const j of floodRegion(walls, this.w, this.h, i)) this.setCell(j, this.colour);
         this.endStroke();
         return false;
       }
@@ -720,10 +1169,12 @@
     }
 
     setTool(tool) {
+      if (tool !== "back" && this.line) this.finishLine();
       if (tool !== "select" && this.floating) this.cancelFloating();
       if (tool !== "select") this.selDrag = null;
       this.tool = tool;
       this.updateControls();
+      this.showStrands();
       this.requestRender();
     }
 
@@ -903,6 +1354,7 @@
           }
           if (this.mode !== "colour" && big) this.drawSymbols(x0, y0, x1, y1, gx, gy, symbolsOnly);
           if (this.showGrid) this.drawGrid(x0, y0, x1, y1, gx, gy, cs / dpr);
+          this.drawLayers(x0, y0, x1, y1, gx, gy);
         }
       }
 
@@ -988,6 +1440,24 @@
       on("sel-flip-v", "click", () => this.flipFloating(false));
       on("sel-place", "click", () => this.placeFloating());
       on("sel-cancel", "click", () => this.cancelFloating());
+      root.querySelectorAll("[data-half-dir]").forEach((b) =>
+        b.addEventListener("click", () => {
+          this.halfDir = b.dataset.halfDir;
+          this.updateControls();
+        }),
+      );
+      on("wraps", "change", (e) => {
+        this.wraps = Number(e.target.value);
+      });
+      on("strands-override", "change", (e) => {
+        this.strandsOverride = Number(e.target.value);
+      });
+      root.querySelectorAll("[data-strands]").forEach((el) =>
+        el.addEventListener("change", () => this.setStrands(el.dataset.strands, Number(el.value))),
+      );
+      this.canvas.addEventListener("dblclick", () => {
+        if (this.line) this.finishLine();
+      });
       on("paste-erases", "change", (e) => {
         this.pasteErases = e.target.checked;
         this.requestRender();
@@ -1096,6 +1566,12 @@
       set("zoom-out", "disabled", this.zoom <= MIN_ZOOM + 1e-9);
       set("zoom-in", "disabled", this.zoom >= MAX_ZOOM - 1e-9);
       set("zoom-level", "textContent", `${Math.round(this.zoom * 100)}%`);
+      root.querySelectorAll("[data-for]").forEach((el) => {
+        el.hidden = !el.dataset.for.split(" ").includes(this.tool);
+      });
+      root.querySelectorAll("[data-half-dir]").forEach((b) =>
+        b.setAttribute("aria-pressed", String(b.dataset.halfDir === this.halfDir)),
+      );
       const hasSel = !!this.selection;
       const selBar = root.querySelector("[data-selection-bar]");
       if (selBar) selBar.hidden = this.tool !== "select" && !this.floating;
@@ -1113,11 +1589,12 @@
 
     updateCounts() {
       this.countsDirty = false;
+      this.countOthers();
       let used = 0;
       let total = 0;
       this.palette.forEach((t, i) => {
         if (t.removed) return;
-        const n = this.counts[i];
+        const n = this.counts[i] + (this.otherCounts[i] || 0);
         t.row.querySelector("[data-count]").textContent = n.toLocaleString("en-GB");
         t.row.classList.toggle("is-unused", n === 0);
         if (n) used++;
@@ -1193,6 +1670,7 @@
       }
       if (e.button !== 0) return;
       const cell = this.cellAt(e.clientX, e.clientY);
+      this.trackPoint(e.clientX, e.clientY);
       if (this.tool === "select" || this.floating) {
         if (this.selectDown(cell, e)) this.drawing = e.pointerId;
         return;
@@ -1224,11 +1702,13 @@
         return;
       }
       const c = this.cellAt(e.clientX, e.clientY);
+      if (this.trackPoint(e.clientX, e.clientY)) this.requestRender();
       if (this.tool === "select" || this.floating) {
         this.selectMove(c, e, this.drawing === e.pointerId);
       } else if (this.drawing === e.pointerId && this.stroke) {
         const samples = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
         for (const s of samples.length ? samples : [e]) {
+          this.trackPoint(s.clientX, s.clientY);
           this.continueStroke(this.cellAt(s.clientX, s.clientY));
         }
       }
@@ -1343,7 +1823,15 @@
         this.onSpace(e, t);
         return;
       }
-      const tools = { p: "paint", e: "erase", f: "fill", i: "picker", s: "select" };
+      if (this.line && (key === "enter" || key === "escape")) {
+        e.preventDefault();
+        this.finishLine();
+        return;
+      }
+      const tools = {
+        p: "paint", e: "erase", f: "fill", i: "picker", s: "select",
+        h: "half", q: "quarter", t: "three", b: "back", k: "knot",
+      };
       if (tools[key]) this.setTool(tools[key]);
       else if (["1", "2", "3"].includes(key)) this.setBrush(Number(key));
       else if (key === "+" || key === "=") this.zoomBy(ZOOM_STEP);
@@ -1429,6 +1917,68 @@
       return !!this.selection && this.inGrid(c) && this.selection[c.y * this.w + c.x] === 1;
     }
 
+    /** A grid point belongs to the cell below and right of it (the last row and column
+     * keep the points on the grid's far edges). */
+    pointSelected(x, y) {
+      const cx = Math.min(Math.floor(x), this.w - 1);
+      const cy = Math.min(Math.floor(y), this.h - 1);
+      return this.selection[cy * this.w + cx] === 1;
+    }
+
+    /** Split the stitch layers by the selection: {inside, outside}, backstitch cut where it
+     * leaves the selection (a segment is inside when both its ends are). */
+    splitLayers() {
+      const inside = {};
+      const outside = {};
+      for (const kind of PARTIAL_KINDS) {
+        inside[kind] = [];
+        outside[kind] = [];
+        for (const s of this.layers[kind]) {
+          (this.selection[s.y * this.w + s.x] ? inside : outside)[kind].push(s);
+        }
+      }
+      inside.knot = [];
+      outside.knot = [];
+      for (const k of this.layers.knot) (this.pointSelected(k.x, k.y) ? inside : outside).knot.push(k);
+      inside.back = [];
+      outside.back = [];
+      for (const line of this.layers.back) {
+        const sel = line.points.map(([x, y]) => this.pointSelected(x, y));
+        if (sel.every(Boolean)) {
+          inside.back.push(line);
+          continue;
+        }
+        if (!sel.some(Boolean)) {
+          outside.back.push(line);
+          continue;
+        }
+        // Runs of segments, each going to whichever side holds both its ends.
+        let run = [line.points[0]];
+        let runInside = null;
+        const flush = () => {
+          if (run.length > 1) (runInside ? inside : outside).back.push({ ...line, points: run });
+        };
+        for (let k = 1; k < line.points.length; k++) {
+          const isIn = sel[k - 1] && sel[k];
+          if (runInside !== null && isIn !== runInside) {
+            flush();
+            run = [line.points[k - 1]];
+          }
+          runInside = isIn;
+          run.push(line.points[k]);
+        }
+        flush();
+      }
+      return { inside, outside };
+    }
+
+    layerStitchCount(layers) {
+      let n = 0;
+      for (const kind of [...PARTIAL_KINDS, "knot"]) n += layers[kind].length;
+      for (const b of layers.back) n += b.points.length - 1;
+      return n;
+    }
+
     /** The selected cells as a clip. With `local`, cells hold palette indices (for moving
      * within this pattern); otherwise indices into the clip's own list of threads. */
     clipFromSelection(local) {
@@ -1454,7 +2004,33 @@
           cells[y * w + x] = v;
         }
       }
-      return { w, h, cells, threads, x: x0, y: y0, local: !!local };
+      const ref = (t) => {
+        if (local) return t;
+        if (!index.has(t)) {
+          const th = this.palette[t];
+          index.set(t, threads.length);
+          threads.push({ dmc: th.dmc, name: th.name, hex: th.hex });
+        }
+        return index.get(t);
+      };
+      const { inside } = this.splitLayers();
+      const clip = { w, h, cells, threads, x: x0, y: y0, local: !!local };
+      for (const kind of PARTIAL_KINDS) {
+        clip[kind] = inside[kind].map((s) => ({ ...s, x: s.x - x0, y: s.y - y0, t: ref(s.t) }));
+      }
+      clip.knot = inside.knot.map((k) => ({ ...k, x: k.x - x0, y: k.y - y0, t: ref(k.t) }));
+      clip.back = inside.back.map((b) => ({
+        ...b,
+        t: ref(b.t),
+        points: b.points.map(([x, y]) => [x - x0, y - y0]),
+      }));
+      return clip;
+    }
+
+    /** Remove every stitch type inside the selection (within the current stroke). */
+    clearSelectedLayers() {
+      const { inside, outside } = this.splitLayers();
+      if (this.layerStitchCount(inside)) this.setLayers(outside);
     }
 
     readClipboard() {
@@ -1462,7 +2038,9 @@
         const raw = sessionStorage.getItem(CLIPBOARD_KEY);
         if (!raw) return null;
         const c = JSON.parse(raw);
-        return { ...c, cells: Int16Array.from(c.cells) };
+        const clip = { ...c, cells: Int16Array.from(c.cells) };
+        for (const kind of LAYER_KINDS) clip[kind] = Array.isArray(c[kind]) ? c[kind] : [];
+        return clip;
       } catch {
         return null;
       }
@@ -1471,7 +2049,7 @@
     copySelection() {
       if (!this.selection || this.floating) return false;
       const clip = this.clipFromSelection(false);
-      let stitches = 0;
+      let stitches = this.layerStitchCount(clip);
       for (const v of clip.cells) if (v >= 0) stitches++;
       try {
         sessionStorage.setItem(
@@ -1494,6 +2072,7 @@
       for (let i = 0; i < this.selection.length; i++) {
         if (this.selection[i]) this.setCell(i, NO_STITCH);
       }
+      this.clearSelectedLayers();
       this.endStroke();
     }
 
@@ -1539,6 +2118,7 @@
       for (let i = 0; i < this.selection.length; i++) {
         if (this.selection[i]) this.setCell(i, NO_STITCH);
       }
+      this.clearSelectedLayers();
       this.floating = { clip, x: clip.x, y: clip.y, ax: grab.x - clip.x, ay: grab.y - clip.y, lifted: true };
       this.selection = null;
       this.selBounds = null;
@@ -1690,21 +2270,40 @@
           }
         }
       }
-      // One undo step: any threads added, then the stitches.
-      const changes = this.stroke;
-      this.stroke = null;
-      const steps = [...mapping.steps];
-      if (changes && changes.size) {
-        const idx = Int32Array.from(changes.keys());
-        steps.push({
-          kind: "cells",
-          idx,
-          before: Int16Array.from(changes.values()),
-          after: Int16Array.from(idx, (i) => this.cells[i]),
-        });
+      // The other stitch types, moved and renumbered; whatever falls off the grid is dropped.
+      const t = (v) => (mapping.map ? mapping.map[v] : v);
+      const onGrid = (x, y) => x >= 0 && y >= 0 && x <= this.w && y <= this.h;
+      for (const kind of PARTIAL_KINDS) {
+        for (const st of clip[kind] || []) {
+          const x = st.x + f.x;
+          const y = st.y + f.y;
+          if (x < 0 || y < 0 || x >= this.w || y >= this.h) {
+            dropped++;
+            continue;
+          }
+          this.addPartial(kind, { ...st, x, y, t: t(st.t) });
+        }
       }
-      if (steps.length === 1) this.pushStep(steps[0]);
-      else if (steps.length) this.pushStep({ kind: "group", steps });
+      const knots = [];
+      for (const k of clip.knot || []) {
+        const x = k.x + f.x;
+        const y = k.y + f.y;
+        if (!onGrid(x, y)) dropped++;
+        else if (!this.layers.knot.some((q) => q.x === x && q.y === y)) knots.push({ ...k, x, y, t: t(k.t) });
+      }
+      const lines = [];
+      for (const b of clip.back || []) {
+        const pts = b.points.map(([x, y]) => [x + f.x, y + f.y]);
+        if (pts.every(([x, y]) => onGrid(x, y))) lines.push({ ...b, t: t(b.t), points: pts });
+        else dropped += b.points.length - 1;
+      }
+      if (knots.length || lines.length) {
+        this.setLayers(
+          this.withLayers({ knot: [...this.layers.knot, ...knots], back: [...this.layers.back, ...lines] }),
+        );
+      }
+      // One undo step: any threads added, then the stitches.
+      this.endStroke(mapping.steps);
       this.floating = null;
       this.selectClipCells(clip, f.x, f.y);
       const notes = [...mapping.notes];
@@ -1872,6 +2471,8 @@
           ctx.fillRect(gx(x), gy(y), gx(x + 1) - gx(x), gy(y + 1) - gy(y));
         }
       }
+      const hexOf = (t) => colours[t] || "#000";
+      this.drawLayers(-1, -1, this.w + 1, this.h + 1, gx, gy, clip, f.x, f.y, hexOf);
       ctx.globalAlpha = 1;
       const x0 = f.x;
       const y0 = f.y;
@@ -1909,7 +2510,28 @@
           .filter((t) => !t.removed)
           .map((t) => ({ dmc: t.dmc, name: t.name, hex: t.hex, symbol: t.symbol })),
         full: this.compactCells(),
+        layers: this.compactLayers(),
+        strands: { ...this.strands },
       };
+    }
+
+    /** The other stitch types with thread indices renumbered as saving renumbers them. */
+    compactLayers() {
+      const remap = this.remap();
+      const out = {};
+      for (const kind of LAYER_KINDS) {
+        out[kind] = this.layers[kind].map((s) => ({ ...s, t: remap[s.t] }));
+      }
+      return out;
+    }
+
+    remap() {
+      const remap = new Int16Array(this.palette.length).fill(NO_STITCH);
+      let n = 0;
+      this.palette.forEach((t, i) => {
+        if (!t.removed) remap[i] = n++;
+      });
+      return remap;
     }
 
     compactCells() {
@@ -1965,7 +2587,10 @@
         Array.isArray(draft.palette) &&
         Array.isArray(draft.full) &&
         draft.full.length === doc.grid.width * doc.grid.height &&
-        draft.full.every((v) => Number.isInteger(v) && v >= NO_STITCH && v < draft.palette.length);
+        draft.full.every((v) => Number.isInteger(v) && v >= NO_STITCH && v < draft.palette.length) &&
+        draft.layers &&
+        LAYER_KINDS.every((k) => Array.isArray(draft.layers[k])) &&
+        draft.strands;
       if (!fits) {
         if (draft) this.clearDraft();
         return null;
@@ -1990,6 +2615,8 @@
           .filter((t) => !t.removed)
           .map((t) => ({ dmc: t.dmc, symbol: t.symbol }));
         body.full = this.compactCells();
+        body.stitches = this.compactLayers();
+        body.strands = { ...this.strands };
       }
       try {
         const response = await fetch(this.url, {
@@ -2032,6 +2659,12 @@
     hexToLab,
     deltaE2000,
     flipClip,
+    flipStitch,
+    cornersOf,
+    cornerAt,
+    longLegFor,
+    snapHalf,
+    segmentCrossesRect,
     Editor,
   };
 

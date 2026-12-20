@@ -14,6 +14,7 @@ from app.api.convert import form_errors
 from app.core.convert import MAX_COLOURS, MIN_COLOURS
 from app.core.pattern import Pattern
 from app.core.preview import png_data_uri, render_grid
+from app.core.usage import preview_grid
 from app.pages.convert import TIDY_CHOICES
 from app.templating import Conn, templates
 
@@ -29,7 +30,7 @@ def _load(conn: sqlite3.Connection, pattern_id: int) -> Pattern:
 
 def _image(pattern: Pattern) -> str:
     return png_data_uri(
-        render_grid(pattern.full, [t.hex for t in pattern.palette], pattern.fabric.colour)
+        render_grid(preview_grid(pattern), [t.hex for t in pattern.palette], pattern.fabric.colour)
     )
 
 
