@@ -308,6 +308,19 @@ fieldset.field {
   gap: 0.5rem;
 }
 
+.range-row input[type="range"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.convert-settings .range-row input[type="number"] {
+  width: 4.75rem;
+  flex: none;
+  min-height: 2.4rem;
+  padding: 0 0.4rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .trim-row label {
   width: 4rem;
 }

@@ -93,6 +93,11 @@ def test_settings_page_has_defaults_and_a_name_from_the_file(client: TestClient)
     assert r.status_code == 200
     assert 'value="Garden sunset"' in r.text
     assert 'name="width"' in r.text and 'value="100"' in r.text
+    # Width and colours can be typed as well as dragged; only the slider is sent.
+    for field, value in (("width", 100), ("colours", 20)):
+        assert f'id="{field}-number" type="number"' in r.text
+        assert r.text.count(f'name="{field}"') == 1
+        assert f'value="{value}"' in r.text
     assert f'hx-post="/convert/{upload_id}/preview"' in r.text
     assert '<option value="14" selected>' in r.text
 
