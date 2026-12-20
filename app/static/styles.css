@@ -412,8 +412,110 @@ fieldset.field {
 /* Patterns */
 
 .pattern-list {
-  padding-left: 1.25rem;
-  line-height: 2;
+  list-style: none;
+  padding: 0;
+  margin: 1.5rem 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.pattern-card {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.pattern-thumb {
+  flex: none;
+  width: 96px;
+  height: 96px;
+  display: grid;
+  place-items: center;
+  background: var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.pattern-thumb img {
+  max-width: 100%;
+  max-height: 100%;
+  image-rendering: pixelated;
+}
+
+.pattern-info {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.pattern-name {
+  font-weight: 600;
+  font-size: 1.1rem;
+}
+
+.pattern-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+  margin-top: 0.25rem;
+}
+
+.pattern-actions form {
+  margin: 0;
+}
+
+.pattern-actions .rename[open] {
+  flex-basis: 100%;
+  order: 1;
+}
+
+.pattern-actions .rename summary {
+  cursor: pointer;
+  color: LinkText;
+  text-decoration: underline;
+}
+
+.pattern-actions .rename form {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+button.link {
+  min-height: auto;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: LinkText;
+  text-decoration: underline;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.link.danger {
+  color: #a3261c;
+}
+
+.import-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+  margin: 1rem 0;
+}
+
+.import-form input[type="file"] {
+  min-height: auto;
+  width: auto;
+  max-width: 100%;
+}
+
+.issue-list code {
+  font-weight: 600;
 }
 
 .key {
@@ -894,4 +996,8 @@ main.editor-page {
   border-top: 1px solid var(--line);
   font-size: 0.85rem;
   font-variant-numeric: tabular-nums;
+}
+
+.nowrap {
+  white-space: nowrap;
 }
