@@ -4,13 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}CrossStitched{% endblock %}</title>
+  <meta name="theme-color" content="#0f6b66">
   <link rel="stylesheet" href="{{ url_for('static', path='styles.css') }}">
   <script src="{{ url_for('static', path='vendor/htmx-2.0.11.min.js') }}" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body{% block body_attrs %} hx-boost="true"{% endblock %}>
   <header class="site-header">
-    <a class="brand" href="/">CrossStitched</a>
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></span>CrossStitched</a>
     <nav aria-label="Main">
       <a href="/convert"{% if request.url.path.startswith("/convert") or request.url.path.startswith("/new") %} aria-current="page"{% endif %}>New pattern</a>
       <a href="/inventory"{% if request.url.path == "/inventory" %} aria-current="page"{% endif %}>Inventory</a>

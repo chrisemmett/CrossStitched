@@ -2,7 +2,7 @@
 {% block title %}Blank canvas · CrossStitched{% endblock %}
 {% block content %}
 <h1>Start from a blank canvas</h1>
-<p>Draw a design by hand, with no photo. You can add, swap and remove threads in the editor at any time.</p>
+<p class="lead">Draw a design by hand, with no photo. You can add, swap and remove threads in the editor at any time.</p>
 {% if error %}<div class="notice notice-error" role="alert">{{ error }}</div>{% endif %}
 <section class="panel">
   <form method="post" action="/new/blank" class="stack-form blank-form" hx-boost="false">
