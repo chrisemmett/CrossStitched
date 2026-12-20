@@ -6,8 +6,9 @@
   <title>{% block title %}CrossStitched{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', path='styles.css') }}">
   <script src="{{ url_for('static', path='vendor/htmx-2.0.11.min.js') }}" defer></script>
+  {% block head %}{% endblock %}
 </head>
-<body hx-boost="true">
+<body{% block body_attrs %} hx-boost="true"{% endblock %}>
   <header class="site-header">
     <a class="brand" href="/">CrossStitched</a>
     <nav aria-label="Main">
@@ -16,7 +17,7 @@
       <a href="/settings"{% if request.url.path == "/settings" %} aria-current="page"{% endif %}>Settings</a>
     </nav>
   </header>
-  <main>
+  <main{% block main_attrs %}{% endblock %}>
     {% block content %}{% endblock %}
   </main>
 </body>
