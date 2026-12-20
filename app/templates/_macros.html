@@ -1,0 +1,12 @@
+{% macro slider_with_number(name, label, min, max, value) %}
+      <div class="range-row">
+        <input id="{{ name }}" name="{{ name }}" type="range" min="{{ min }}" max="{{ max }}" value="{{ value }}"
+               oninput="this.nextElementSibling.value = this.value">
+        {# No name, so only the slider's value is sent. Typing moves the slider; leaving the box tidies it to what the slider took. #}
+        <input id="{{ name }}-number" type="number" min="{{ min }}" max="{{ max }}" step="1" value="{{ value }}"
+               aria-label="{{ label }}, from {{ min }} to {{ max }}" inputmode="numeric"
+               oninput="if (this.value !== '') { this.previousElementSibling.value = this.value }"
+               onchange="this.value = this.previousElementSibling.value"
+               onkeydown="if (event.key === 'Enter') { event.preventDefault(); this.blur() }">
+      </div>
+{% endmacro %}

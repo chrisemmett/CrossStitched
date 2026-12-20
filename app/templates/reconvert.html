@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Re-convert {{ pattern.name }} · CrossStitched{% endblock %}
+{% from "_macros.html" import slider_with_number %}
+{% block content %}
+<h1>Re-convert {{ pattern.name }}</h1>
+<div class="notice notice-warn" role="alert">
+  <p><strong>This replaces every full stitch</strong>, including any you painted, erased or filled by hand. It can't be undone from the editor.</p>
+  <p>Kept as they are: the grid size ({{ pattern.width }} × {{ pattern.height }}){% if kept.partial %}, {{ kept.partial }} partial stitch{{ "" if kept.partial == 1 else "es" }}{% endif %}{% if kept.back %}, {{ kept.back }} backstitch line{{ "" if kept.back == 1 else "s" }}{% endif %}{% if kept.knot %}, {{ kept.knot }} French knot{{ "" if kept.knot == 1 else "s" }}{% endif %}, and the symbols of threads that stay.</p>
+  <p>To keep this version too, <a href="/">duplicate it from your patterns</a> first.</p>
+</div>
+{% if error %}<div class="notice notice-error" role="alert">{{ error }}</div>{% endif %}
+<div class="convert">
+  <form id="reconvert-form" class="convert-settings panel" method="post" action="/patterns/{{ id }}/reconvert"
+        hx-post="/patterns/{{ id }}/reconvert/preview" hx-target="#preview"
+        hx-trigger="load, input delay:400ms, change" hx-sync="this:queue last"
+        hx-indicator="#preview-busy" hx-boost="false">
+    <h2>Settings</h2>
+    <p class="muted">From {{ "the original photo" if has_photo else "the small picture saved with the pattern" }}.</p>
+    <div class="field">
+      <label for="colours">Colours</label>
+{{ slider_with_number("colours", "Number of colours", limits.min_colours, limits.max_colours, form.colours) }}
+    </div>
+    <fieldset class="field">
+      <legend>Tidy stray stitches</legend>
+      {% for value, label in tidy_choices %}
+      <label class="choice"><input type="radio" name="tidy" value="{{ value }}"{% if value == form.tidy %} checked{% endif %}> {{ label }}</label>
+      {% endfor %}
+    </fieldset>
+    <label class="choice"><input type="checkbox" name="dither"{% if form.dither %} checked{% endif %}> Blend colours (dithering)</label>
+    <p class="muted hint">Smoother shading, but more single stitches.</p>
+    <div class="form-actions">
+      <button type="submit">Replace full stitches</button>
+      <a class="button secondary" href="/patterns/{{ id }}/edit" hx-boost="false">Cancel</a>
+    </div>
+  </form>
+  <section class="convert-preview" aria-labelledby="preview-heading" aria-live="polite">
+    <h2 id="preview-heading">Preview <span id="preview-busy" class="busy muted">Updating…</span></h2>
+    <div id="preview"><p class="muted">Working it out…</p></div>
+  </section>
+</div>
+{% endblock %}

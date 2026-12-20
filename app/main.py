@@ -13,10 +13,12 @@ from app import db
 from app.api import convert as convert_api
 from app.api import inventory as inv
 from app.api import patterns as patterns_api
+from app.api import reconvert as reconvert_api
 from app.core.dmc import reference
 from app.pages import convert as convert_pages
 from app.pages import inventory as inventory_pages
 from app.pages import patterns as pattern_pages
+from app.pages import reconvert as reconvert_pages
 from app.pages import settings as settings_pages
 from app.templating import APP_DIR, templates
 
@@ -37,10 +39,12 @@ app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 app.include_router(inv.router)
 app.include_router(convert_api.router)
 app.include_router(patterns_api.router)
+app.include_router(reconvert_api.router)
 app.include_router(inventory_pages.router)
 app.include_router(settings_pages.router)
 app.include_router(convert_pages.router)
 app.include_router(pattern_pages.router)
+app.include_router(reconvert_pages.router)
 
 ERROR_TITLES = {404: "Not found", 413: "Too large", 422: "Something needs fixing"}
 
