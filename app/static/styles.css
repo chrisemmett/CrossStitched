@@ -485,7 +485,6 @@ fieldset.field {
   padding: 0;
 }
 
-.upload,
 .inline-form {
   display: flex;
   flex-wrap: wrap;
@@ -796,7 +795,8 @@ fieldset.field {
   margin-bottom: 0;
 }
 
-.import-form {
+.import-form,
+.upload {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem 0.9rem;
@@ -808,18 +808,33 @@ fieldset.field {
   border-radius: var(--radius);
 }
 
-.import-form label {
+.import-form label,
+.upload label {
   font-weight: 600;
   font-size: 0.92rem;
 }
 
-.import-form input[type="file"] {
+.import-form input[type="file"],
+.upload input[type="file"] {
   flex: 1;
   min-width: 12rem;
 }
 
-.import-form button {
+.import-form button,
+.upload button {
   min-height: 38px;
+}
+
+.panel > .upload:last-child {
+  margin-bottom: 0.5rem;
+}
+
+/* On a phone the label takes its own line, so the picker has room to show the file name. */
+@media (width < 40rem) {
+  .import-form label,
+  .upload label {
+    flex-basis: 100%;
+  }
 }
 
 .pattern-list {
