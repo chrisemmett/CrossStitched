@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from app import db
+from app.api import charts as charts_api
 from app.api import convert as convert_api
 from app.api import inventory as inv
 from app.api import patterns as patterns_api
@@ -40,6 +41,7 @@ app.include_router(inv.router)
 app.include_router(convert_api.router)
 app.include_router(patterns_api.router)
 app.include_router(reconvert_api.router)
+app.include_router(charts_api.router)
 app.include_router(inventory_pages.router)
 app.include_router(settings_pages.router)
 app.include_router(convert_pages.router)

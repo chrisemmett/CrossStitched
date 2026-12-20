@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from app import db, store
+from app.api import charts
 from app.api import patterns as patterns_api
 from app.api.convert import available_threads
 from app.api.inventory import get_stitches_per_skein
@@ -73,8 +74,26 @@ def pattern_page(request: Request, conn: Conn, pattern_id: int) -> HTMLResponse:
         "key": key,
         "shortfalls": [row for row in key if row.short],
         "total": sum(counts),
+        "defaults": charts.get_defaults(conn),
+        "meta_author": (pattern.meta.author if pattern.meta else None) or "",
+        "meta_copyright": (pattern.meta.copyright if pattern.meta else None) or "",
+        "credits_saved": request.query_params.get("done") == "credits",
     }
     return templates.TemplateResponse(request, "pattern.html", context)
+
+
+@router.post("/patterns/{pattern_id}/credits")
+def save_credits(
+    conn: Conn,
+    pattern_id: int,
+    author: Annotated[str, Form(max_length=200)] = "",
+    copyright: Annotated[str, Form(max_length=300)] = "",
+) -> RedirectResponse:
+    try:
+        charts.save_credits(conn, pattern_id, charts.CreditsIn(author=author, copyright=copyright))
+    except store.NotFound as e:
+        raise patterns_api.not_found() from e
+    return RedirectResponse(f"/patterns/{pattern_id}?done=credits", status.HTTP_303_SEE_OTHER)
 
 
 @router.get("/patterns/{pattern_id}/download")

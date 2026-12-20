@@ -21,6 +21,41 @@
   <div><dt>Chart</dt><dd>about {{ pages }} page{{ "" if pages == 1 else "s" }}</dd></div>
   <div><dt>Single stray stitches</dt><dd>{{ "{:,}".format(confetti) }}</dd></div>
 </dl>
+<section class="panel chart-options" aria-labelledby="chart-heading">
+  <h2 id="chart-heading">Print the chart</h2>
+  <form method="get" action="/api/patterns/{{ id }}/pdf" hx-boost="false" class="chart-form">
+    <fieldset>
+      <legend>Paper</legend>
+      <label class="choice"><input type="radio" name="paper" value="a4" checked> A4</label>
+      <label class="choice"><input type="radio" name="paper" value="letter"> US Letter</label>
+    </fieldset>
+    <fieldset>
+      <legend>Printing in</legend>
+      <label class="choice"><input type="radio" name="colour" value="true" checked> Colour</label>
+      <label class="choice"><input type="radio" name="colour" value="false"> Black and white</label>
+    </fieldset>
+    <fieldset>
+      <legend>Square size</legend>
+      <label class="choice"><input type="radio" name="cell" value="small"> Small (2.5 mm)</label>
+      <label class="choice"><input type="radio" name="cell" value="medium" checked> Medium (3 mm)</label>
+      <label class="choice"><input type="radio" name="cell" value="large"> Large (4 mm)</label>
+    </fieldset>
+    <button type="submit">Download PDF chart</button>
+  </form>
+  <p class="muted">Cover, key with skeins, {% if pages > 1 %}page map, {% endif %}then the chart: about {{ pages }} chart page{{ "" if pages == 1 else "s" }} at the default size.</p>
+  <details class="credits"{% if credits_saved %} open{% endif %}>
+    <summary>Name and copyright on the chart</summary>
+    {% if credits_saved %}<p class="notice notice-ok" role="status">Saved.</p>{% endif %}
+    <form method="post" action="/patterns/{{ id }}/credits" class="stack-form">
+      <label for="author">Designed by</label>
+      <input id="author" name="author" value="{{ meta_author }}" maxlength="200" placeholder="{{ defaults.author or 'Your name' }}">
+      <label for="copyright">Copyright line</label>
+      <input id="copyright" name="copyright" value="{{ meta_copyright }}" maxlength="300" placeholder="{{ defaults.copyright or '© Your name' }}">
+      <p class="muted hint">Leave blank to use the defaults from <a href="/settings">Settings</a>.</p>
+      <button type="submit" class="secondary">Save</button>
+    </form>
+  </details>
+</section>
 <h2>Key</h2>
 <table class="key">
   <thead><tr><th>Symbol</th><th></th><th>DMC</th><th>Name</th><th class="num">Stitches</th><th class="num">Skeins</th><th>You have</th></tr></thead>
