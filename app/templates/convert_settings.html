@@ -1,5 +1,17 @@
 {% extends "base.html" %}
 {% block title %}Settings for {{ form.name }} · CrossStitched{% endblock %}
+{% macro slider_with_number(name, label, min, max, value) %}
+      <div class="range-row">
+        <input id="{{ name }}" name="{{ name }}" type="range" min="{{ min }}" max="{{ max }}" value="{{ value }}"
+               oninput="this.nextElementSibling.value = this.value">
+        {# No name, so only the slider's value is sent. Typing moves the slider; leaving the box tidies it to what the slider took. #}
+        <input id="{{ name }}-number" type="number" min="{{ min }}" max="{{ max }}" step="1" value="{{ value }}"
+               aria-label="{{ label }}, from {{ min }} to {{ max }}" inputmode="numeric"
+               oninput="if (this.value !== '') { this.previousElementSibling.value = this.value }"
+               onchange="this.value = this.previousElementSibling.value"
+               onkeydown="if (event.key === 'Enter') { event.preventDefault(); this.blur() }">
+      </div>
+{% endmacro %}
 {% block content %}
 <h1>New pattern</h1>
 {% if not has_threads %}
@@ -20,19 +32,11 @@
     </div>
     <div class="field">
       <label for="width">Grid width <span class="muted">(stitches)</span></label>
-      <div class="range-row">
-        <input id="width" name="width" type="range" min="{{ limits.min_width }}" max="{{ limits.max_width }}" value="{{ form.width }}"
-               oninput="this.nextElementSibling.value = this.value">
-        <output for="width">{{ form.width }}</output>
-      </div>
+{{ slider_with_number("width", "Grid width in stitches", limits.min_width, limits.max_width, form.width) }}
     </div>
     <div class="field">
       <label for="colours">Colours</label>
-      <div class="range-row">
-        <input id="colours" name="colours" type="range" min="{{ limits.min_colours }}" max="{{ limits.max_colours }}" value="{{ form.colours }}"
-               oninput="this.nextElementSibling.value = this.value">
-        <output for="colours">{{ form.colours }}</output>
-      </div>
+{{ slider_with_number("colours", "Number of colours", limits.min_colours, limits.max_colours, form.colours) }}
     </div>
     <div class="field">
       <label for="fabric_count">Fabric</label>
