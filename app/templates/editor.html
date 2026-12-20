@@ -64,28 +64,62 @@
   </section>
 
   <aside class="editor-threads" aria-labelledby="threads-heading">
-    <h2 id="threads-heading">Threads</h2>
-    <p class="muted current">Painting with: <strong data-control="current">{% if threads %}{{ threads[0].thread.dmc }} {{ threads[0].thread.name }}{% else %}None{% endif %}</strong></p>
-    {% if threads %}
-    <ul class="thread-list">
-      {% for t in threads %}
-      <li>
-        <button type="button" class="thread{% if not t.count %} is-unused{% endif %}" data-thread="{{ loop.index0 }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">
-          <span class="thread-swatch" style="background: {{ t.thread.hex }}; color: {{ t.ink }}" aria-hidden="true">{{ t.thread.symbol }}</span>
-          <span class="thread-name"><strong>{{ t.thread.dmc }}</strong> <span class="muted">{{ t.thread.name }}</span></span>
-          <span class="thread-count" data-count>{{ "{:,}".format(t.count) }}</span>
+    <h2 id="threads-heading">Threads <span class="muted thread-tally" data-stat="threads"></span></h2>
+    <p class="muted current">Painting with: <strong data-control="current">None</strong></p>
+    <p class="muted hint">Right-click a thread, or use its ⋯ button, to highlight, replace or remove it.</p>
+    <ul class="thread-list" data-thread-list></ul>
+    <button type="button" class="add-thread" data-control="add-thread">+ Add thread</button>
+    <template data-thread-template>
+      <li class="thread-row">
+        <button type="button" class="thread" aria-pressed="false">
+          <span class="thread-swatch" aria-hidden="true"></span>
+          <span class="thread-name"><strong data-dmc></strong> <span class="muted" data-name></span><span class="flag" data-flag hidden>Not in your inventory</span></span>
+          <span class="thread-count" data-count></span>
         </button>
+        <button type="button" class="thread-menu" aria-haspopup="dialog">⋯</button>
       </li>
-      {% endfor %}
-    </ul>
-    {% else %}
-    <p class="muted">This pattern has no threads.</p>
-    {% endif %}
+    </template>
   </aside>
+
+  <dialog class="editor-dialog" data-dialog="thread" aria-labelledby="thread-dialog-title">
+    <form method="dialog">
+      <h2 id="thread-dialog-title"><span class="thread-swatch" data-thread-swatch aria-hidden="true"></span> <span data-thread-title></span></h2>
+      <p class="muted" data-thread-summary></p>
+      <div class="dialog-actions">
+        <button type="button" class="secondary" data-action="highlight"></button>
+      </div>
+      <fieldset class="dialog-section">
+        <legend>Replace all its stitches with</legend>
+        <div class="inline-form">
+          <select data-replace-target aria-label="Thread to use instead"></select>
+          <button type="button" data-action="replace">Replace all</button>
+        </div>
+        <p class="muted hint">One step, so Undo puts them back.</p>
+      </fieldset>
+      <div class="dialog-section">
+        <button type="button" class="secondary" data-action="remove">Remove from pattern</button>
+        <p class="muted hint" data-remove-hint></p>
+      </div>
+      <div class="dialog-footer"><button type="submit" class="secondary">Close</button></div>
+    </form>
+  </dialog>
+
+  <dialog class="editor-dialog" data-dialog="add" aria-labelledby="add-dialog-title">
+    <form method="dialog">
+      <h2 id="add-dialog-title">Add a thread</h2>
+      <p class="muted" data-add-source></p>
+      <label for="add-search">Find by DMC number or name</label>
+      <input id="add-search" type="search" data-add-search autocomplete="off">
+      <ul class="add-list" data-add-list></ul>
+      <p class="muted" data-add-empty hidden>No threads match.</p>
+      <div class="dialog-footer"><button type="submit" class="secondary">Close</button></div>
+    </form>
+  </dialog>
+  <script type="application/json" data-editor-data>{{ editor_data | tojson }}</script>
 
   <footer class="editor-status muted">
     <span>{{ pattern.width }} × {{ pattern.height }} stitches</span>
-    <span data-stat="used">{{ threads | selectattr("count") | list | length }} colours</span>
+    <span data-stat="used">{{ used }} colour{{ "" if used == 1 else "s" }}</span>
     <span data-stat="total">{{ "{:,}".format(total) }} stitches</span>
     <span>{{ size }} on {{ pattern.fabric.count }} count</span>
     <span data-position></span>
