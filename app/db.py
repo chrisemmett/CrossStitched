@@ -48,6 +48,11 @@ MIGRATIONS: list[str] = [
         data     TEXT NOT NULL
     );
     """,
+    # 4: a small JSON summary of each pattern (size, colours, thumbnail) for the pattern list,
+    # so listing never parses the files. NULL until first written; filled in lazily.
+    """
+    ALTER TABLE patterns ADD COLUMN summary TEXT;
+    """,
 ]
 
 
@@ -186,35 +191,59 @@ def delete_uploads_before(conn: sqlite3.Connection, cutoff: str) -> int:
 # Patterns
 
 
-def add_pattern(conn: sqlite3.Connection, name: str, created: str, modified: str, data: str) -> int:
+def add_pattern(
+    conn: sqlite3.Connection,
+    name: str,
+    created: str,
+    modified: str,
+    data: str,
+    summary: str | None = None,
+) -> int:
     with conn:
         cur = conn.execute(
-            "INSERT INTO patterns (name, created, modified, data) VALUES (?, ?, ?, ?)",
-            (name, created, modified, data),
+            "INSERT INTO patterns (name, created, modified, data, summary) VALUES (?, ?, ?, ?, ?)",
+            (name, created, modified, data, summary),
         )
     return int(cur.lastrowid or 0)
 
 
 def get_pattern(conn: sqlite3.Connection, pattern_id: int) -> sqlite3.Row | None:
     return conn.execute(
-        "SELECT id, name, created, modified, data FROM patterns WHERE id = ?", (pattern_id,)
+        "SELECT id, name, created, modified, data, summary FROM patterns WHERE id = ?",
+        (pattern_id,),
     ).fetchone()
 
 
 def list_patterns(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     """Newest first, without the (large) file text."""
     return conn.execute(
-        "SELECT id, name, created, modified FROM patterns ORDER BY modified DESC, id DESC"
+        "SELECT id, name, created, modified, summary FROM patterns ORDER BY modified DESC, id DESC"
     ).fetchall()
 
 
 def update_pattern(
-    conn: sqlite3.Connection, pattern_id: int, name: str, modified: str, data: str
+    conn: sqlite3.Connection,
+    pattern_id: int,
+    name: str,
+    modified: str,
+    data: str,
+    summary: str | None = None,
 ) -> bool:
     """Replace a saved pattern's file text. Returns False if there is no such pattern."""
     with conn:
         cur = conn.execute(
-            "UPDATE patterns SET name = ?, modified = ?, data = ? WHERE id = ?",
-            (name, modified, data, pattern_id),
+            "UPDATE patterns SET name = ?, modified = ?, data = ?, summary = ? WHERE id = ?",
+            (name, modified, data, summary, pattern_id),
         )
+    return cur.rowcount == 1
+
+
+def set_pattern_summary(conn: sqlite3.Connection, pattern_id: int, summary: str) -> None:
+    with conn:
+        conn.execute("UPDATE patterns SET summary = ? WHERE id = ?", (summary, pattern_id))
+
+
+def delete_pattern(conn: sqlite3.Connection, pattern_id: int) -> bool:
+    with conn:
+        cur = conn.execute("DELETE FROM patterns WHERE id = ?", (pattern_id,))
     return cur.rowcount == 1

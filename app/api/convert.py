@@ -12,7 +12,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field, ValidationError
 
-from app import db
+from app import db, store
 from app.api.inventory import shades
 from app.core.convert import (
     MAX_COLOURS,
@@ -34,7 +34,6 @@ from app.export.stitch_json import (
     THUMBNAIL_MAX,
     encode_image,
     pattern_to_dict,
-    write_stitch_json,
 )
 
 router = APIRouter(prefix="/api")
@@ -250,16 +249,6 @@ def build_pattern(upload: Upload, form: ConvertForm, preview: Preview) -> Patter
     )
 
 
-def save_new_pattern(conn: sqlite3.Connection, pattern: Pattern) -> int:
-    return db.add_pattern(
-        conn,
-        pattern.name,
-        pattern.created,
-        pattern.modified,
-        write_stitch_json(pattern, modified=pattern.modified),
-    )
-
-
 @dataclass(frozen=True, slots=True)
 class Created:
     id: int
@@ -271,7 +260,7 @@ def create_from_upload(conn: sqlite3.Connection, upload: Upload, form: ConvertFo
     """Convert, save the pattern, and let the photo go (unless she chose to keep it in the file)."""
     preview = run(conn, upload.image, form)
     pattern = build_pattern(upload, form, preview)
-    pattern_id = save_new_pattern(conn, pattern)
+    pattern_id = store.save_new(conn, pattern)
     discard_upload(conn, upload.id)
     return Created(pattern_id, pattern, preview)
 
