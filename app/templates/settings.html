@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Settings · CrossStitched{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+
+{% if message %}<div class="notice notice-ok" role="status">{{ message }}</div>{% endif %}
+{% if error %}<div class="notice notice-error" role="alert">{{ error }}</div>{% endif %}
+
+<section class="panel" aria-labelledby="skein-heading">
+  <h2 id="skein-heading">Thread estimates</h2>
+  <form method="post" action="/settings/skeins" class="inline-form">
+    <label for="stitches_per_skein">Full stitches per skein</label>
+    <input id="stitches_per_skein" name="stitches_per_skein" type="number"
+           min="100" max="20000" step="1" value="{{ stitches_per_skein }}" required>
+    <button type="submit">Save</button>
+  </form>
+  <p class="muted">Used to work out skeins needed. 1,600 is a rough figure for 14 count fabric with 2 strands; change it if your own experience differs.</p>
+</section>
+
+<section class="panel" aria-labelledby="colours-heading">
+  <h2 id="colours-heading">Thread colours</h2>
+  <p>DMC publishes no official screen colours, so some shades may look wrong next to the real thread. Set your own colour for any shade; it is used everywhere in the app.</p>
+  <form method="post" action="/settings/shades" class="inline-form">
+    <label for="dmc">DMC number</label>
+    <input id="dmc" name="dmc" list="dmc-codes" required autocomplete="off" size="8">
+    <label for="hex">Colour</label>
+    <input id="hex" name="hex" type="color" value="#808080" required>
+    <button type="submit">Save colour</button>
+  </form>
+  <datalist id="dmc-codes">
+    {% for code, shade in reference_shades %}<option value="{{ code }}">{{ shade.name }}</option>{% endfor %}
+  </datalist>
+
+  {% if overridden %}
+  <h3>Your colours</h3>
+  <table class="overrides">
+    <thead><tr><th scope="col">DMC</th><th scope="col">Name</th><th scope="col">Reference</th><th scope="col">Yours</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+    <tbody>
+    {% for s in overridden %}
+      <tr>
+        <td>{{ s.dmc }}</td>
+        <td>{{ s.name }}</td>
+        <td><span class="swatch small" style="background: {{ s.reference_hex }}" aria-hidden="true"></span> {{ s.reference_hex }}</td>
+        <td><span class="swatch small" style="background: {{ s.hex }}" aria-hidden="true"></span> {{ s.hex }}</td>
+        <td>
+          <form method="post" action="/settings/shades/{{ s.dmc }}/reset">
+            <button type="submit" class="secondary" aria-label="Reset DMC {{ s.dmc }} to the reference colour">Reset</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">You haven't changed any colours.</p>
+  {% endif %}
+</section>
+{% endblock %}

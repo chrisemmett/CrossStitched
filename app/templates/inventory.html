@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Inventory · CrossStitched{% endblock %}
+{% block content %}
+<h1>Your threads</h1>
+<p>Patterns only use threads on this list.</p>
+
+<section class="panel" aria-labelledby="import-heading">
+  <h2 id="import-heading">Import your inventory</h2>
+  <p>Upload a CSV file with one thread per line. Importing replaces your current list.</p>
+  <pre class="example">dmc,quantity
+310,3
+blanc,2
+3865,0.5</pre>
+  <p class="muted">Quantity is how many skeins you have. Decimals are fine, and you can leave it blank.</p>
+  <form method="post" action="/inventory" enctype="multipart/form-data" class="upload">
+    <label for="file">CSV file</label>
+    <input id="file" name="file" type="file" accept=".csv,text/csv" required>
+    <button type="submit">Import</button>
+  </form>
+</section>
+
+{% if error %}
+<div class="notice notice-error" role="alert">{{ error }}</div>
+{% endif %}
+
+{% if problems is not none %}
+{% set skipped = problems | selectattr("skipped") | list %}
+{% set notes = problems | rejectattr("skipped") | list %}
+<div class="notice {% if skipped %}notice-warn{% else %}notice-ok{% endif %}" role="status">
+  <p><strong>Imported {{ imported }} thread{{ "" if imported == 1 else "s" }} from {{ filename }}.</strong>
+  {% if skipped %}{{ skipped | length }} line{{ "" if skipped | length == 1 else "s" }} skipped.{% endif %}</p>
+  {% if skipped %}
+  <h3>Skipped lines</h3>
+  <p class="muted">Fix these in your file and import it again.</p>
+  <ul class="problems">
+    {% for p in skipped %}<li><span class="line">Line {{ p.line }}</span> {{ p.message }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if notes %}
+  <h3>Worth checking</h3>
+  <ul class="problems">
+    {% for p in notes %}<li><span class="line">Line {{ p.line }}</span> {{ p.message }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+</div>
+{% endif %}
+
+<section aria-labelledby="list-heading">
+  <h2 id="list-heading">{{ threads | length }} thread{{ "" if threads | length == 1 else "s" }}</h2>
+  {% if threads %}
+  <ul class="swatches">
+    {% for t in threads %}
+    <li class="swatch-card">
+      <span class="swatch" style="background: {{ t.hex }}" aria-hidden="true"></span>
+      <span class="dmc">{{ t.dmc }}</span>
+      <span class="name">{{ t.name }}</span>
+      <span class="qty">{{ t.quantity | skeins }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">No threads yet. Import a CSV above to get started.</p>
+  {% endif %}
+</section>
+{% endblock %}
