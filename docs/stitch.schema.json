@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/chrisemmett/CrossStitched/main/docs/stitch.schema.json",
+  "title": "CrossStitched pattern (.stitch.json), version 1",
+  "description": "A whole cross stitch design. Fields not described here are allowed and kept on save. Some rules need the whole file to check (palette indices, coordinates inside the grid, partial stitches only on empty cells); the app checks those on import.",
+  "type": "object",
+  "required": ["format", "version", "name", "created", "modified", "grid", "fabric", "settings", "strands", "palette", "stitches", "source"],
+  "properties": {
+    "format": { "const": "cross-stitch-pattern" },
+    "version": { "const": 1 },
+    "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "created": { "$ref": "#/$defs/timestamp" },
+    "modified": { "$ref": "#/$defs/timestamp" },
+    "meta": {
+      "type": "object",
+      "properties": {
+        "author": { "type": "string" },
+        "notes": { "type": "string" },
+        "copyright": { "type": "string" }
+      }
+    },
+    "grid": {
+      "type": "object",
+      "required": ["width", "height"],
+      "properties": {
+        "width": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "height": { "type": "integer", "minimum": 1, "maximum": 1000 }
+      }
+    },
+    "fabric": {
+      "type": "object",
+      "required": ["count", "colour"],
+      "properties": {
+        "count": { "type": "number", "exclusiveMinimum": 0, "maximum": 40, "description": "Stitches per inch, for example 14." },
+        "colour": { "$ref": "#/$defs/hex" }
+      }
+    },
+    "settings": {
+      "type": "object",
+      "required": ["colours", "tidy", "dither"],
+      "properties": {
+        "colours": { "type": "integer", "minimum": 2, "maximum": 60 },
+        "tidy": { "enum": [0, 1, 2] },
+        "dither": { "type": "boolean" }
+      }
+    },
+    "strands": {
+      "type": "object",
+      "required": ["full", "partial", "back", "knot"],
+      "properties": {
+        "full": { "$ref": "#/$defs/strands" },
+        "partial": { "$ref": "#/$defs/strands" },
+        "back": { "$ref": "#/$defs/strands" },
+        "knot": { "$ref": "#/$defs/strands" }
+      }
+    },
+    "palette": {
+      "type": "array",
+      "maxItems": 60,
+      "items": {
+        "type": "object",
+        "required": ["dmc", "name", "hex", "symbol"],
+        "properties": {
+          "dmc": { "type": "string", "minLength": 1, "description": "DMC number as printed on the skein, always text: \"310\", \"blanc\", \"B5200\"." },
+          "name": { "type": "string" },
+          "hex": { "$ref": "#/$defs/hex" },
+          "symbol": { "type": "string", "minLength": 1, "maxLength": 2 }
+        }
+      }
+    },
+    "stitches": {
+      "type": "object",
+      "required": ["full", "half", "quarter", "threeQuarter", "back", "knot"],
+      "properties": {
+        "full": {
+          "type": "array",
+          "description": "Row-major, width x height long: a palette index, or -1 for no stitch.",
+          "items": { "type": "integer", "minimum": -1 }
+        },
+        "half": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["x", "y", "t", "dir"],
+            "properties": {
+              "x": { "$ref": "#/$defs/cell" },
+              "y": { "$ref": "#/$defs/cell" },
+              "t": { "$ref": "#/$defs/index" },
+              "dir": { "$ref": "#/$defs/dir" },
+              "strands": { "$ref": "#/$defs/strands" }
+            }
+          }
+        },
+        "quarter": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["x", "y", "t", "corner"],
+            "properties": {
+              "x": { "$ref": "#/$defs/cell" },
+              "y": { "$ref": "#/$defs/cell" },
+              "t": { "$ref": "#/$defs/index" },
+              "corner": { "$ref": "#/$defs/corner" },
+              "strands": { "$ref": "#/$defs/strands" }
+            }
+          }
+        },
+        "threeQuarter": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["x", "y", "t", "dir", "corner"],
+            "properties": {
+              "x": { "$ref": "#/$defs/cell" },
+              "y": { "$ref": "#/$defs/cell" },
+              "t": { "$ref": "#/$defs/index" },
+              "dir": { "$ref": "#/$defs/dir", "description": "The long leg." },
+              "corner": { "$ref": "#/$defs/corner", "description": "Where the short leg goes: a corner off the long leg." },
+              "strands": { "$ref": "#/$defs/strands" }
+            }
+          }
+        },
+        "back": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["t", "points"],
+            "properties": {
+              "t": { "$ref": "#/$defs/index" },
+              "points": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/point" } },
+              "strands": { "$ref": "#/$defs/strands" }
+            }
+          }
+        },
+        "knot": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["x", "y", "t", "wraps"],
+            "properties": {
+              "x": { "$ref": "#/$defs/coordinate" },
+              "y": { "$ref": "#/$defs/coordinate" },
+              "t": { "$ref": "#/$defs/index" },
+              "wraps": { "type": "integer", "minimum": 1, "maximum": 3 },
+              "strands": { "$ref": "#/$defs/strands" }
+            }
+          }
+        }
+      }
+    },
+    "view": {
+      "type": "object",
+      "required": ["zoom", "symbols", "scroll"],
+      "properties": {
+        "zoom": { "type": "number", "minimum": 0.25, "maximum": 8 },
+        "symbols": { "type": "boolean" },
+        "scroll": { "type": "array", "prefixItems": [{ "type": "number" }, { "type": "number" }], "minItems": 2, "maxItems": 2 }
+      }
+    },
+    "source": {
+      "type": "object",
+      "required": ["thumbnail"],
+      "properties": {
+        "thumbnail": { "$ref": "#/$defs/image", "description": "At most 400 px on its long edge." },
+        "image": { "$ref": "#/$defs/image", "description": "Optional original photo, at most 2,000 px on its long edge." }
+      }
+    }
+  },
+  "$defs": {
+    "timestamp": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$" },
+    "hex": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+    "strands": { "type": "integer", "minimum": 1, "maximum": 6 },
+    "index": { "type": "integer", "minimum": 0, "maximum": 59 },
+    "cell": { "type": "integer", "minimum": 0 },
+    "coordinate": { "type": "number", "minimum": 0, "multipleOf": 0.5 },
+    "point": { "type": "array", "prefixItems": [{ "$ref": "#/$defs/coordinate" }, { "$ref": "#/$defs/coordinate" }], "minItems": 2, "maxItems": 2 },
+    "dir": { "enum": ["/", "\\"] },
+    "corner": { "enum": ["tl", "tr", "bl", "br"] },
+    "image": { "type": "string", "pattern": "^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$" }
+  }
+}
