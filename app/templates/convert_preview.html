@@ -1,0 +1,37 @@
+{% if error %}
+<div class="notice notice-error" role="alert">{{ error }}</div>
+{% else %}
+<div class="preview-images">
+  <figure>
+    <div class="crop-frame">
+      <img src="/convert/{{ upload_id }}/photo" alt="Your photo">
+      <div class="crop-box" style="inset: {{ form.trim_top }}% {{ form.trim_right }}% {{ form.trim_bottom }}% {{ form.trim_left }}%"></div>
+    </div>
+    <figcaption class="muted">Your photo, with the part being used outlined</figcaption>
+  </figure>
+  <figure>
+    <img class="stitch-image" src="{{ image }}" alt="Preview of the pattern, {{ result.width }} by {{ result.height }} stitches">
+    <figcaption class="muted">The pattern, one square per stitch</figcaption>
+  </figure>
+</div>
+<dl class="facts">
+  <div><dt>Grid</dt><dd>{{ result.width }} × {{ result.height }} stitches</dd></div>
+  <div><dt>Finished size</dt><dd>{{ size }} on {{ form.fabric_count }} count</dd></div>
+  <div><dt>Colours</dt><dd>{{ result.palette | length }}</dd></div>
+  <div><dt>Single stray stitches</dt><dd>{{ "{:,}".format(result.confetti) }}</dd></div>
+</dl>
+{% for w in warnings %}<div class="notice notice-warn" role="status">{{ w }}</div>{% endfor %}
+{% if full_range %}<p class="muted">Using the full DMC range, as your inventory is empty.</p>{% endif %}
+{% for n in result.notes %}<p class="muted">{{ n }}</p>{% endfor %}
+<h3>Threads</h3>
+<ul class="swatches">
+  {% for t in result.palette %}
+  <li class="swatch-card">
+    <span class="swatch" style="background: {{ t.hex }}" aria-hidden="true"></span>
+    <span class="dmc">{{ t.dmc }}</span>
+    <span class="name">{{ t.name }}</span>
+    <span class="qty">{{ "{:,}".format(counts[loop.index0]) }} stitches</span>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}

@@ -1,6 +1,18 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Turn a photo into a cross stitch chart</h1>
-<p>Using only the DMC threads you already own.</p>
-<p class="muted">{{ shade_count }} DMC colours loaded. Start by <a href="/inventory">importing your thread inventory</a>; photo conversion is on the way.</p>
+<h1>Your patterns</h1>
+<p>Turn a photo into a cross stitch chart using DMC threads.</p>
+<p><a class="button" href="/convert">New pattern from a photo</a></p>
+{% if not has_threads %}
+<p class="muted">No threads imported yet, so new patterns use the full DMC range. <a href="/inventory">Import your inventory</a> to use only the threads you own.</p>
+{% endif %}
+{% if patterns %}
+<ul class="pattern-list">
+  {% for p in patterns %}
+  <li><a href="/patterns/{{ p.id }}">{{ p.name }}</a> <span class="muted">changed {{ p.modified[:10] }}</span></li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="muted">No patterns yet.</p>
+{% endif %}
 {% endblock %}
