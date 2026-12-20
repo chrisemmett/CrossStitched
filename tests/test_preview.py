@@ -34,9 +34,19 @@ def test_finished_size_rejects_zero_count() -> None:
         finished_size(10, 10, 0)
 
 
-@pytest.mark.parametrize(("w", "h", "pages"), [(60, 85, 1), (61, 85, 2), (100, 100, 4), (1, 1, 1)])
+@pytest.mark.parametrize(
+    ("w", "h", "pages"),
+    [(61, 85, 1), (62, 85, 2), (120, 85, 2), (121, 85, 3), (100, 100, 4), (1, 1, 1)],
+)
 def test_chart_pages(w: int, h: int, pages: int) -> None:
     assert chart_pages(w, h) == pages
+
+
+@pytest.mark.parametrize(("w", "h"), [(61, 85), (62, 86), (200, 200), (400, 37), (7, 400)])
+def test_chart_pages_matches_the_pdf_layout(w: int, h: int) -> None:
+    from app.export.pdf import page_count
+
+    assert chart_pages(w, h) == page_count(w, h)
 
 
 def test_png_data_uri_is_lossless() -> None:
