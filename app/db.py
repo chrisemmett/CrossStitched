@@ -32,6 +32,22 @@ MIGRATIONS: list[str] = [
         hex TEXT NOT NULL
     );
     """,
+    # 3: photos waiting to be converted, and saved patterns (as .stitch.json text).
+    """
+    CREATE TABLE uploads (
+        id       TEXT PRIMARY KEY,
+        created  TEXT NOT NULL,
+        filename TEXT NOT NULL,
+        data     BLOB NOT NULL
+    );
+    CREATE TABLE patterns (
+        id       INTEGER PRIMARY KEY AUTOINCREMENT,
+        name     TEXT NOT NULL,
+        created  TEXT NOT NULL,
+        modified TEXT NOT NULL,
+        data     TEXT NOT NULL
+    );
+    """,
 ]
 
 
@@ -135,3 +151,58 @@ def set_setting(conn: sqlite3.Connection, key: str, value: str) -> None:
             "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             (key, value),
         )
+
+
+# Uploads: photos kept only until they become a pattern
+
+
+def add_upload(
+    conn: sqlite3.Connection, upload_id: str, filename: str, data: bytes, now: str
+) -> None:
+    with conn:
+        conn.execute(
+            "INSERT INTO uploads (id, created, filename, data) VALUES (?, ?, ?, ?)",
+            (upload_id, now, filename, data),
+        )
+
+
+def get_upload(conn: sqlite3.Connection, upload_id: str) -> sqlite3.Row | None:
+    return conn.execute(
+        "SELECT id, created, filename, data FROM uploads WHERE id = ?", (upload_id,)
+    ).fetchone()
+
+
+def delete_upload(conn: sqlite3.Connection, upload_id: str) -> None:
+    with conn:
+        conn.execute("DELETE FROM uploads WHERE id = ?", (upload_id,))
+
+
+def delete_uploads_before(conn: sqlite3.Connection, cutoff: str) -> int:
+    """Remove photos older than `cutoff` (an ISO timestamp). Returns how many went."""
+    with conn:
+        return conn.execute("DELETE FROM uploads WHERE created < ?", (cutoff,)).rowcount
+
+
+# Patterns
+
+
+def add_pattern(conn: sqlite3.Connection, name: str, created: str, modified: str, data: str) -> int:
+    with conn:
+        cur = conn.execute(
+            "INSERT INTO patterns (name, created, modified, data) VALUES (?, ?, ?, ?)",
+            (name, created, modified, data),
+        )
+    return int(cur.lastrowid or 0)
+
+
+def get_pattern(conn: sqlite3.Connection, pattern_id: int) -> sqlite3.Row | None:
+    return conn.execute(
+        "SELECT id, name, created, modified, data FROM patterns WHERE id = ?", (pattern_id,)
+    ).fetchone()
+
+
+def list_patterns(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """Newest first, without the (large) file text."""
+    return conn.execute(
+        "SELECT id, name, created, modified FROM patterns ORDER BY modified DESC, id DESC"
+    ).fetchall()
