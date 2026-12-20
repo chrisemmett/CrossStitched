@@ -52,15 +52,15 @@ The pure Python core, fully tested, with no UI beyond inventory import.
 | --- | --- |
 | #14 Hardening, deployment and quality bar | Docker, performance, browsers and iPad, edge cases, accessibility |
 
-## Open questions for the owner
+## Decisions
 
-These come from the spec and affect the epics noted.
+The spec's open questions, answered by the owner on 20 December 2026:
 
-- Enforce inventory quantities, or only warn? (#4)
-- Add a brand column now in case Anchor is added later? (#4)
-- Is iPad the main device, making the editor touch-first? (#8)
-- Show a "confetti score" of isolated stitches? (#5)
-- Put her name or a copyright line on exported PDFs? (#11)
+- Inventory quantities are warned about, never enforced. (#4)
+- DMC only; no brand column. (#4)
+- The editor is laptop first; touch and pencil still work. (#8)
+- Show a confetti score of isolated stitches. (#5)
+- PDFs carry the author's name and a copyright line when set. (#11)
 
 ## Working on an epic
 
