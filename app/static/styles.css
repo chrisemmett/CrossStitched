@@ -857,10 +857,12 @@ fieldset.field {
   transition: box-shadow 0.2s var(--ease), transform 0.2s var(--ease), border-color 0.2s var(--ease);
 }
 
-.pattern-card:hover {
-  border-color: var(--line-strong);
-  box-shadow: var(--shadow-lg);
-  transform: translateY(-2px);
+@media (hover: hover) {
+  .pattern-card:hover {
+    border-color: var(--line-strong);
+    box-shadow: var(--shadow-lg);
+    transform: translateY(-2px);
+  }
 }
 
 .pattern-thumb {
@@ -2040,6 +2042,135 @@ input[type="search"]::-webkit-search-cancel-button {
 @media (width < 30rem) {
   .dialog-section .inline-form select {
     flex-basis: 100%;
+  }
+}
+
+/* Touch screens (iPad): help written for fingers, larger targets, no text
+   selection or callout when a press is held on a tool or thread. */
+
+.for-touch {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .for-touch {
+    display: revert;
+  }
+
+  .for-pointer {
+    display: none;
+  }
+
+  .editor {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .editor-tools,
+  .editor-bar,
+  .tool-options,
+  .selection-bar,
+  .editor-threads .thread-row,
+  .editor-stage {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .editor-bar .icon-button,
+  .editor-bar button.secondary,
+  .editor-bar select,
+  .editor-bar .zoom button {
+    min-height: 44px;
+    height: 44px;
+  }
+
+  .editor-bar .icon-button,
+  .editor-bar .zoom button:not([data-control="fit"]) {
+    width: 44px;
+  }
+
+  .tool-options button,
+  .tool-options select,
+  .selection-bar button {
+    min-height: 44px;
+  }
+
+  .editor-threads .thread {
+    min-height: 48px;
+  }
+
+  .editor-threads .thread-menu {
+    width: 2.75rem;
+  }
+
+  .strand-row select {
+    min-height: 44px;
+  }
+
+  .editor-tools .brush {
+    height: 2.75rem;
+  }
+
+  .choice {
+    min-height: 44px;
+  }
+
+  .pattern-actions {
+    gap: 0 1.1rem;
+  }
+
+  .pattern-actions a,
+  .pattern-actions button.link,
+  .pattern-actions .rename summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+/* Narrower than a laptop (iPad in portrait): the threads move under the
+   pattern so the canvas keeps most of the width. */
+@media (width < 62rem) {
+  main.editor-page {
+    padding: 0.6rem 0.75rem 0;
+  }
+
+  .editor {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "heading heading"
+      "tools main"
+      "threads threads"
+      "status status";
+    gap: 0.6rem;
+  }
+
+  .editor-threads {
+    max-height: clamp(10rem, 26dvh, 16rem);
+  }
+
+  .thread-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+    gap: 2px 0.5rem;
+  }
+
+  .editor-threads .add-thread {
+    width: auto;
+    padding: 0 1.25rem;
+  }
+
+  .save-status {
+    min-width: 0;
+  }
+
+  .editor-help {
+    display: none;
+  }
+
+  .editor-status {
+    padding-bottom: max(0.6rem, env(safe-area-inset-bottom));
   }
 }
 
