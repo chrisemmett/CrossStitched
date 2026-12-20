@@ -1121,3 +1121,37 @@ main.editor-page {
   align-items: center;
   margin: 0.35rem 0;
 }
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.size-pair {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.6rem;
+}
+
+.size-pair label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.size-pair input {
+  width: 7rem;
+}
+
+.blank-form fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.blank-form input[type="color"] {
+  width: 4rem;
+  height: 2.6rem;
+  padding: 0.15rem;
+}

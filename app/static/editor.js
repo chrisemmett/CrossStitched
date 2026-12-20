@@ -1426,6 +1426,8 @@
       root.querySelectorAll("[data-brush]").forEach((b) =>
         b.addEventListener("click", () => this.setBrush(Number(b.dataset.brush))),
       );
+      // A blank canvas has no photo to compare with: its page leaves those controls out.
+      this.hasPicture = Boolean(root.querySelector("[data-control=compare]"));
       const on = (name, event, fn) => {
         const el = root.querySelector(`[data-control=${name}]`);
         if (el) el.addEventListener(event, fn);
@@ -1537,7 +1539,7 @@
     }
 
     setComparing(on) {
-      if (this.comparing === on || (on && !this.photo)) return;
+      if (this.comparing === on || (on && (!this.photo || !this.hasPicture))) return;
       this.comparing = on;
       this.requestRender();
     }

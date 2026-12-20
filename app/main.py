@@ -10,12 +10,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from app import db
+from app.api import blank as blank_api
 from app.api import charts as charts_api
 from app.api import convert as convert_api
 from app.api import inventory as inv
 from app.api import patterns as patterns_api
 from app.api import reconvert as reconvert_api
 from app.core.dmc import reference
+from app.pages import blank as blank_pages
 from app.pages import convert as convert_pages
 from app.pages import inventory as inventory_pages
 from app.pages import patterns as pattern_pages
@@ -42,11 +44,13 @@ app.include_router(convert_api.router)
 app.include_router(patterns_api.router)
 app.include_router(reconvert_api.router)
 app.include_router(charts_api.router)
+app.include_router(blank_api.router)
 app.include_router(inventory_pages.router)
 app.include_router(settings_pages.router)
 app.include_router(convert_pages.router)
 app.include_router(pattern_pages.router)
 app.include_router(reconvert_pages.router)
+app.include_router(blank_pages.router)
 
 ERROR_TITLES = {404: "Not found", 413: "Too large", 422: "Something needs fixing"}
 

@@ -57,6 +57,7 @@ def _page(
             "knot": len(pattern.knot),
         },
         "has_photo": pattern.source.image is not None,
+        "has_picture": rc.has_picture(pattern),
     }
     return templates.TemplateResponse(request, "reconvert.html", context, status_code=status_code)
 

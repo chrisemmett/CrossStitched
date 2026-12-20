@@ -12,6 +12,7 @@ from starlette.datastructures import UploadFile as StarletteUploadFile
 from app import db, store
 from app.api import charts
 from app.api import patterns as patterns_api
+from app.api import reconvert as reconvert_api
 from app.api.convert import available_threads
 from app.api.inventory import get_stitches_per_skein
 from app.core.inventory import shortfalls
@@ -216,6 +217,7 @@ def editor_page(request: Request, conn: Conn, pattern_id: int) -> HTMLResponse:
     context = {
         "id": pattern_id,
         "pattern": pattern,
+        "has_picture": reconvert_api.has_picture(pattern),
         "used": sum(1 for c in counts if c),
         "total": sum(counts),
         "size": finished_size(pattern.width, pattern.height, pattern.fabric.count).describe(),

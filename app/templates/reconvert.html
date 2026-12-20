@@ -3,6 +3,11 @@
 {% from "_macros.html" import slider_with_number %}
 {% block content %}
 <h1>Re-convert {{ pattern.name }}</h1>
+{% if not has_picture %}
+<div class="notice notice-ok" role="status">
+  <p>This pattern was started from a blank canvas, so there is no picture to convert. <a href="/patterns/{{ id }}/edit" hx-boost="false">Back to the editor</a>.</p>
+</div>
+{% else %}
 <div class="notice notice-warn" role="alert">
   <p><strong>This replaces every full stitch</strong>, including any you painted, erased or filled by hand. It can't be undone from the editor.</p>
   <p>Kept as they are: the grid size ({{ pattern.width }} × {{ pattern.height }}){% if kept.partial %}, {{ kept.partial }} partial stitch{{ "" if kept.partial == 1 else "es" }}{% endif %}{% if kept.back %}, {{ kept.back }} backstitch line{{ "" if kept.back == 1 else "s" }}{% endif %}{% if kept.knot %}, {{ kept.knot }} French knot{{ "" if kept.knot == 1 else "s" }}{% endif %}, and the symbols of threads that stay.</p>
@@ -38,4 +43,5 @@
     <div id="preview"><p class="muted">Working it out…</p></div>
   </section>
 </div>
+{% endif %}
 {% endblock %}

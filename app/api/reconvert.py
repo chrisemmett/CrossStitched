@@ -65,6 +65,18 @@ def source_image(pattern: Pattern) -> Source:
     return Source(image, pattern.source.image is not None)
 
 
+def has_picture(pattern: Pattern) -> bool:
+    """False for a pattern started from a blank canvas: its thumbnail is plain fabric."""
+    if pattern.source.image is not None:
+        return True
+    try:
+        image = source_image(pattern).image
+    except ValueError:
+        return False
+    flat = image.reshape(-1, image.shape[-1])
+    return bool((flat != flat[0]).any())
+
+
 @dataclass(frozen=True, slots=True)
 class Reconverted:
     pattern: Pattern
@@ -75,7 +87,9 @@ class Reconverted:
 
 
 def run(conn: sqlite3.Connection, pattern: Pattern, form: ReconvertForm) -> Reconverted:
-    """Raises ValueError with a message she can act on."""
+    """Raises ValueError with a message the stitcher can act on."""
+    if not has_picture(pattern):
+        raise ValueError("This pattern was started from a blank canvas: there is no picture.")
     source = source_image(pattern)
     threads, full_range = available_threads(conn)
     settings = ConvertSettings(

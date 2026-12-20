@@ -20,7 +20,7 @@
 <div class="editor" data-editor data-pattern-url="/api/patterns/{{ id }}">
   <div class="editor-heading">
     <h1>Edit {{ pattern.name }}</h1>
-    <span class="editor-links"><a href="/patterns/{{ id }}/reconvert">Re-convert…</a> <a href="/patterns/{{ id }}">Back to pattern</a></span>
+    <span class="editor-links">{% if has_picture %}<a href="/patterns/{{ id }}/reconvert">Re-convert…</a> {% endif %}<a href="/patterns/{{ id }}">Back to pattern</a></span>
   </div>
 
   <div class="editor-tools" role="toolbar" aria-label="Tools" aria-orientation="vertical">
@@ -53,8 +53,10 @@
           </select>
         </label>
         <label class="choice"><input type="checkbox" data-control="grid" checked> Gridlines</label>
+        {% if has_picture %}
         <label class="choice"><input type="checkbox" data-control="overlay"> Photo on top</label>
         <button type="button" class="secondary" data-control="compare" title="Hold to see the photo (hold C)">Hold to compare</button>
+        {% endif %}
         <div class="zoom" role="group" aria-label="Zoom">
           <button type="button" data-control="zoom-out" aria-label="Zoom out" title="Zoom out (−)">−</button>
           <output data-control="zoom-level" aria-live="polite">100%</output>
