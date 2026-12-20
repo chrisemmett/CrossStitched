@@ -14,11 +14,12 @@ from app.api import charts
 from app.api import patterns as patterns_api
 from app.api.convert import available_threads
 from app.api.inventory import get_stitches_per_skein
-from app.core.inventory import shortfalls, skeins_needed
+from app.core.inventory import shortfalls
 from app.core.pattern import Pattern, Thread
 from app.core.preview import chart_pages, finished_size, png_data_uri, render_grid
 from app.core.reduce import confetti_score
 from app.core.symbols import MAX_SYMBOLS, SYMBOLS
+from app.core.usage import SKEIN_NOTE, preview_grid, thread_use
 from app.export.stitch_json import StitchFileError
 from app.templating import Conn, templates
 
@@ -52,18 +53,16 @@ def pattern_page(request: Request, conn: Conn, pattern_id: int) -> HTMLResponse:
     pattern = load_pattern(conn, pattern_id)
     per_skein = get_stitches_per_skein(conn)
     owned = {item.dmc: item.quantity for item in db.get_inventory(conn)}
-    counts = full_stitch_counts(pattern)
-    short = {
-        s.dmc
-        for s in shortfalls(
-            {t.dmc: c for t, c in zip(pattern.palette, counts, strict=True)}, owned, per_skein
-        )
-    }
+    use = thread_use(pattern)
+    equivalents = {t.dmc: u.whole_equivalent for t, u in zip(pattern.palette, use, strict=True)}
+    short = {s.dmc for s in shortfalls(equivalents, owned, per_skein)}
     key = [
-        KeyRow(t, c, skeins_needed(c, per_skein), owned.get(t.dmc), t.dmc in owned, t.dmc in short)
-        for t, c in zip(pattern.palette, counts, strict=True)
+        KeyRow(t, u.stitches, u.skeins(per_skein), owned.get(t.dmc), t.dmc in owned, t.dmc in short)
+        for t, u in zip(pattern.palette, use, strict=True)
     ]
-    image = render_grid(pattern.full, [t.hex for t in pattern.palette], pattern.fabric.colour)
+    image = render_grid(
+        preview_grid(pattern), [t.hex for t in pattern.palette], pattern.fabric.colour
+    )
     context = {
         "id": pattern_id,
         "pattern": pattern,
@@ -73,7 +72,8 @@ def pattern_page(request: Request, conn: Conn, pattern_id: int) -> HTMLResponse:
         "confetti": confetti_score(pattern.full),
         "key": key,
         "shortfalls": [row for row in key if row.short],
-        "total": sum(counts),
+        "total": sum(u.stitches for u in use),
+        "skein_note": SKEIN_NOTE.format(per_skein=per_skein),
         "defaults": charts.get_defaults(conn),
         "meta_author": (pattern.meta.author if pattern.meta else None) or "",
         "meta_copyright": (pattern.meta.copyright if pattern.meta else None) or "",

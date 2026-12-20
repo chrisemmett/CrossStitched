@@ -23,10 +23,11 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 
 from app.core.colour import hex_to_rgb
-from app.core.inventory import DEFAULT_STITCHES_PER_SKEIN, skeins_needed
+from app.core.inventory import DEFAULT_STITCHES_PER_SKEIN
 from app.core.pattern import Pattern
 from app.core.preview import finished_size, render_grid
 from app.core.reduce import NO_STITCH
+from app.core.usage import SKEIN_NOTE, preview_grid, thread_use
 
 FONT_DIR = Path(__file__).resolve().parent.parent / "fonts"
 FONT, FONT_BOLD = "DejaVuSans", "DejaVuSans-Bold"
@@ -123,10 +124,9 @@ class KeyEntry:
 
 
 def key_entries(pattern: Pattern, stitches_per_skein: int) -> list[KeyEntry]:
-    counts = np.bincount(pattern.full[pattern.full >= 0].ravel(), minlength=len(pattern.palette))
     return [
-        KeyEntry(t.symbol, t.hex, t.dmc, t.name, int(c), skeins_needed(int(c), stitches_per_skein))
-        for t, c in zip(pattern.palette, counts, strict=True)
+        KeyEntry(t.symbol, t.hex, t.dmc, t.name, u.stitches, u.skeins(stitches_per_skein))
+        for t, u in zip(pattern.palette, thread_use(pattern), strict=True)
     ]
 
 
@@ -234,7 +234,7 @@ class ChartWriter:
         box_h = self.page_h * 0.5
         scale = min(box_w / p.width, box_h / p.height)
         img_w, img_h = p.width * scale, p.height * scale
-        rgb = render_grid(p.full, [t.hex for t in p.palette], p.fabric.colour)
+        rgb = render_grid(preview_grid(p), [t.hex for t in p.palette], p.fabric.colour)
         if not self.o.colour:
             grey = (rgb @ np.array([0.299, 0.587, 0.114])).round().astype(np.uint8)
             rgb = np.repeat(grey[..., None], 3, axis=2)
@@ -305,6 +305,8 @@ class ChartWriter:
         right_skeins = self.page_w - MARGIN
         name_width = right_stitches - 22 - (MARGIN + 48)
         entries = list(self.key)
+        notes = self.key_notes()
+        notes_h = 12 + 4 * len(notes)
         first = True
         while entries or first:
             top = self.page_h - MARGIN - 4
@@ -320,7 +322,7 @@ class ChartWriter:
             self.c.setLineWidth(0.6)
             self.c.line(MARGIN * mm, y * mm, (self.page_w - MARGIN) * mm, y * mm)
             y -= row_h
-            while entries and y > MARGIN + FOOTER + 20:
+            while entries and y > MARGIN + FOOTER + (notes_h if len(entries) == 1 else 8):
                 e = entries.pop(0)
                 box = row_h - 1.5
                 self.c.setStrokeColor(GRID_GREY)
@@ -353,15 +355,40 @@ class ChartWriter:
                 self.text(MARGIN + 28, y - 1, "Total", 9, bold=True)
                 self.text(right_stitches, y - 1, f"{total:,}", 9, bold=True, align="right")
                 self.text(right_skeins, y - 1, str(skeins), 9, bold=True, align="right")
-                self.text(
-                    MARGIN,
-                    y - 9,
-                    f"Skeins are a rough guide for full stitches only, at {self.per_skein:,} "
-                    "stitches per skein.",
-                    8,
-                )
+                for i, line in enumerate(notes):
+                    self.text(MARGIN, y - 9 - 4 * i, line, 8)
             first = False
             self.new_page()
+
+    def key_notes(self) -> list[str]:
+        p, s = self.p, self.p.strands
+        width = self.page_w - 2 * MARGIN
+        parts = [f"Strands: {_plural(s.full, 'strand')} for full stitches"]
+        if p.half or p.quarter or p.three_quarter:
+            parts.append(f"{s.partial} for partial stitches")
+        if p.back:
+            parts.append(f"{s.back} for backstitch")
+        if p.knot:
+            parts.append(f"{s.knot} for French knots")
+        text = [", ".join(parts) + ", unless the chart says otherwise."]
+        legend = []
+        if p.half:
+            legend.append("a diagonal line with a small symbol is a half stitch")
+        if p.quarter:
+            legend.append("a small symbol in a corner is a quarter stitch")
+        if p.three_quarter:
+            legend.append(
+                "a small symbol in a corner with a diagonal line is a three-quarter stitch"
+            )
+        if p.back:
+            legend.append("lines along the grid are backstitch, labelled with their symbol")
+        if p.knot:
+            legend.append("circles are French knots")
+        if legend:
+            sentence = "; ".join(legend)
+            text.append(sentence[0].upper() + sentence[1:] + ".")
+        text.append(SKEIN_NOTE.format(per_skein=self.per_skein))
+        return [line for para in text for line in self.wrap(para, 8, width)]
 
     def page_map(self) -> None:
         if len(self.tiles) <= 1:
@@ -378,7 +405,7 @@ class ChartWriter:
         scale = min(box_w / p.width, box_h / p.height)
         x0 = MARGIN + (box_w - p.width * scale) / 2
         y_top = top - 20
-        rgb = render_grid(p.full, [t.hex for t in p.palette], p.fabric.colour)
+        rgb = render_grid(preview_grid(p), [t.hex for t in p.palette], p.fabric.colour)
         faded = (rgb.astype(np.float32) * 0.45 + 255 * 0.55).astype(np.uint8)
         if not self.o.colour:
             grey = (faded @ np.array([0.299, 0.587, 0.114])).round().astype(np.uint8)
@@ -469,6 +496,8 @@ class ChartWriter:
                 text.textOut(s)
         c.drawText(text)
 
+        self.draw_layers(t, gx, gy)
+
         # Gridlines: thin every stitch, bold every ten (counted across the whole pattern).
         left, right = gx * mm, (gx + cols * cell) * mm
         top, bottom = gy * mm, (gy - rows * cell) * mm
@@ -507,6 +536,120 @@ class ChartWriter:
                 y = gy - j * cell - 0.8
                 self.text(gx - 0.8, y, str(n), 6, align="right")
                 self.text(gx + cols * cell + 0.8, y, str(n), 6)
+
+    def draw_layers(self, t: Tile, gx: float, gy: float) -> None:
+        """Partial stitches, backstitch and knots, in that order, on one chart page."""
+        p, c, cell = self.p, self.c, self.cell
+        if not (p.half or p.quarter or p.three_quarter or p.back or p.knot):
+            return
+        cols, rows = t.x1 - t.x0, t.y1 - t.y0
+
+        def px(x: float) -> float:
+            return (gx + (x - t.x0) * cell) * mm
+
+        def py(y: float) -> float:
+            return (gy - (y - t.y0) * cell) * mm
+
+        def ink(index: int) -> Color:
+            return _rgb(p.palette[index].hex) if self.o.colour else black
+
+        def inside(x: float, y: float) -> bool:
+            return t.x0 <= x < t.x1 and t.y0 <= y < t.y1
+
+        small = cell * PT_PER_MM * 0.42
+        corner_offset = {
+            "tl": (0.27, 0.27),
+            "tr": (0.73, 0.27),
+            "bl": (0.27, 0.73),
+            "br": (0.73, 0.73),
+        }
+
+        def symbol_at(index: int, x: float, y: float, size: float) -> None:
+            s = p.palette[index].symbol
+            c.setFillColor(black)
+            c.setFont(FONT, size)
+            c.drawCentredString(x, y - size * 0.36, s)
+
+        def tint_rect(index: int, x: float, y: float, w: float, h: float) -> None:
+            if self.o.colour:
+                c.setFillColor(_tint(p.palette[index].hex))
+                c.rect(px(x), py(y + h), w * cell * mm, h * cell * mm, 0, 1)
+
+        def diagonal(index: int, x: int, y: int, d: str) -> None:
+            c.setStrokeColor(ink(index))
+            c.setLineWidth(max(0.6, cell * mm * 0.12))
+            c.setLineCap(1)
+            ends = ((x, y + 1), (x + 1, y)) if d == "/" else ((x, y), (x + 1, y + 1))
+            (ax, ay), (bx, by) = ends
+            inset = 0.12
+            c.line(
+                px(ax + (bx - ax) * inset),
+                py(ay + (by - ay) * inset),
+                px(bx - (bx - ax) * inset),
+                py(by - (by - ay) * inset),
+            )
+
+        for h in p.half:
+            if inside(h.x, h.y):
+                diagonal(h.t, h.x, h.y, h.dir)
+                cx, cy = (0.27, 0.27) if h.dir == "/" else (0.73, 0.27)
+                symbol_at(h.t, px(h.x + cx), py(h.y + cy), small)
+        for q in p.quarter:
+            if inside(q.x, q.y):
+                ox, oy = corner_offset[q.corner]
+                tint_rect(q.t, q.x + (ox > 0.5) / 2, q.y + (oy > 0.5) / 2, 0.5, 0.5)
+                symbol_at(q.t, px(q.x + ox), py(q.y + oy), small)
+        for q in p.three_quarter:
+            if inside(q.x, q.y):
+                ox, oy = corner_offset[q.corner]
+                tint_rect(q.t, q.x + (ox > 0.5) / 2, q.y + (oy > 0.5) / 2, 0.5, 0.5)
+                diagonal(q.t, q.x, q.y, q.dir)
+                symbol_at(q.t, px(q.x + ox), py(q.y + oy), small)
+
+        # Backstitch and knots may cross the page edge: clip them to the grid.
+        c.saveState()
+        clip = c.beginPath()
+        clip.rect(px(t.x0), py(t.y1), cols * cell * mm, rows * cell * mm)
+        c.clipPath(clip, stroke=0, fill=0)
+        c.setLineCap(1)
+        c.setLineJoin(1)
+        width = max(0.9, cell * mm * 0.22)
+        for b in p.back:
+            xs = [x for x, _ in b.points]
+            ys = [y for _, y in b.points]
+            if max(xs) < t.x0 or min(xs) > t.x1 or max(ys) < t.y0 or min(ys) > t.y1:
+                continue
+            line_w = width * ((b.strands or p.strands.back) ** 0.5)
+            path = c.beginPath()
+            path.moveTo(px(xs[0]), py(ys[0]))
+            for x, y in zip(xs[1:], ys[1:], strict=True):
+                path.lineTo(px(x), py(y))
+            if self.o.colour:  # a white edge keeps the line clear of stitches the same colour
+                c.setStrokeColor(white)
+                c.setLineWidth(line_w + 1.2)
+                c.drawPath(path, stroke=1, fill=0)
+            c.setStrokeColor(ink(b.t))
+            c.setLineWidth(line_w)
+            c.drawPath(path, stroke=1, fill=0)
+            # Label the line with its symbol, on a white disc at the start of its first segment.
+            lx = (xs[0] + xs[1]) / 2 if len(xs) > 1 else xs[0]
+            ly = (ys[0] + ys[1]) / 2 if len(ys) > 1 else ys[0]
+            if t.x0 <= lx <= t.x1 and t.y0 <= ly <= t.y1:
+                c.setFillColor(white)
+                c.setStrokeColor(ink(b.t))
+                c.setLineWidth(0.4)
+                c.circle(px(lx), py(ly), cell * mm * 0.28, stroke=1, fill=1)
+                symbol_at(b.t, px(lx), py(ly), small)
+        for k in p.knot:
+            if not (t.x0 <= k.x <= t.x1 and t.y0 <= k.y <= t.y1):
+                continue
+            c.setFillColor(_rgb(p.palette[k.t].hex) if self.o.colour else white)
+            c.setStrokeColor(black)
+            c.setLineWidth(0.5)
+            c.circle(px(k.x), py(k.y), cell * mm * 0.34, stroke=1, fill=1)
+            if not self.o.colour:
+                symbol_at(k.t, px(k.x), py(k.y), small)
+        c.restoreState()
 
     def write(self) -> bytes:
         self.cover()

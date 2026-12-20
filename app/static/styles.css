@@ -602,8 +602,8 @@ main.editor-page {
 
 .editor-tools {
   grid-area: tools;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, 3.6rem);
   gap: 0.35rem;
   background: #fff;
   border: 1px solid var(--line);
@@ -642,8 +642,9 @@ main.editor-page {
 }
 
 .brush-sizes {
-  display: flex;
-  flex-direction: column;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
   gap: 0.25rem;
   border-top: 1px solid var(--line);
   padding-top: 0.4rem;
@@ -1081,4 +1082,42 @@ main.editor-page {
 .editor-message {
   min-height: 1.4em;
   margin: 0 0 0.25rem;
+}
+
+.tool-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+}
+
+.tool-options .option-group {
+  display: inline-flex;
+  gap: 0.35rem;
+}
+
+.tool-options button {
+  min-height: 36px;
+  padding: 0 0.85rem;
+}
+
+.tool-options button[aria-pressed="true"] {
+  background: var(--ink);
+  color: #fff;
+}
+
+.strands-panel {
+  margin-top: 1rem;
+}
+
+.strands-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.strand-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0.35rem 0;
 }

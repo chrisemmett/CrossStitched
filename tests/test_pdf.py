@@ -218,3 +218,43 @@ def test_page_size_matches_the_paper() -> None:
     assert b"/MediaBox [ 0 0 612 792 ]" in letter
     a4 = chart_pdf(make_pattern(), PdfOptions(paper=Paper.A4))
     assert b"/MediaBox [ 0 0 595.2756 841.8898 ]" in a4
+
+
+# Partial stitches, backstitch and knots (epic #13)
+
+
+def layered_pattern() -> Pattern:
+    from app.core.pattern import BackStitch, HalfStitch, Knot, QuarterStitch, ThreeQuarterStitch
+
+    p = make_pattern(70, 20, 3)
+    for x in (2, 3, 4, 5):
+        p.full[2, x] = -1
+    return replace(
+        p,
+        half=[HalfStitch(2, 2, 0, "/"), HalfStitch(3, 2, 1, "\\")],
+        quarter=[QuarterStitch(4, 2, 2, "br")],
+        three_quarter=[ThreeQuarterStitch(5, 2, 0, "/", "tl")],
+        # Crosses the page edge at column 61, so it shows on both pages.
+        back=[BackStitch(1, [(55, 5), (66, 5), (66, 9.5)])],
+        knot=[Knot(10.5, 10, 2, 2)],
+    )
+
+
+def test_other_stitches_print_on_the_chart_and_in_the_key() -> None:
+    p = layered_pattern()
+    for colour in (True, False):
+        text = all_text(chart_pdf(p, PdfOptions(colour=colour)))
+        assert b"half stitch" in text and b"French knots" in text
+        assert b"1 for backstitch" in text
+        assert b"Strands: 2 strands for full stitches, 2 for partial stitches" in text
+    plain = all_text(chart_pdf(make_pattern(70, 20, 3)))
+    assert b"half stitch" not in plain and b"partial stitches" not in plain
+
+
+def test_key_counts_every_kind_of_stitch() -> None:
+    p = layered_pattern()
+    entries = key_entries(p, 1600)
+    base = key_entries(make_pattern(70, 20, 3), 1600)
+    added = [e.stitches - b.stitches for e, b in zip(entries, base, strict=True)]
+    # Four full stitches became four partials, plus 11 + 5 backstitches and a knot.
+    assert sum(added) == -4 + 4 + 16 + 1

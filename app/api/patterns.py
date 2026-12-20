@@ -6,7 +6,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, status
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app import db, store
 from app.api.inventory import shades
@@ -29,6 +29,43 @@ class ThreadIn(BaseModel):
     symbol: str = Field(min_length=1, max_length=4)
 
 
+class StitchesIn(BaseModel):
+    """The editor's other stitch types, each a whole list in the file's own format.
+
+    Every stitch is checked with the rest of the file before anything is saved, and any
+    fields the app doesn't know are kept as sent.
+    """
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    half: list[dict[str, Any]] | None = None
+    quarter: list[dict[str, Any]] | None = None
+    three_quarter: list[dict[str, Any]] | None = Field(None, alias="threeQuarter")
+    back: list[dict[str, Any]] | None = None
+    knot: list[dict[str, Any]] | None = None
+
+    def given(self) -> dict[str, list[dict[str, Any]]]:
+        """{file key: stitches} for the lists that were sent."""
+        return {
+            key: value
+            for key, value in (
+                ("half", self.half),
+                ("quarter", self.quarter),
+                ("threeQuarter", self.three_quarter),
+                ("back", self.back),
+                ("knot", self.knot),
+            )
+            if value is not None
+        }
+
+
+class StrandsIn(BaseModel):
+    full: int = Field(ge=1, le=6)
+    partial: int = Field(ge=1, le=6)
+    back: int = Field(ge=1, le=6)
+    knot: int = Field(ge=1, le=6)
+
+
 class PatternEdit(BaseModel):
     """What the editor changes. Everything else in the file is kept exactly as it was.
 
@@ -41,6 +78,8 @@ class PatternEdit(BaseModel):
     full: list[Annotated[int, Field(ge=-1, le=59)]] | None = None
     palette: list[ThreadIn] | None = Field(None, max_length=60)
     view: ViewIn | None = None
+    stitches: StitchesIn | None = None
+    strands: StrandsIn | None = None
 
 
 class Saved(BaseModel):
@@ -62,11 +101,15 @@ PARTIAL_KINDS = {
 
 
 def apply_palette(
-    conn: sqlite3.Connection, doc: dict[str, Any], threads: list[ThreadIn]
+    conn: sqlite3.Connection,
+    doc: dict[str, Any],
+    threads: list[ThreadIn],
+    replaced: frozenset[str] = frozenset(),
 ) -> list[dict[str, str]]:
     """Swap in the new palette and move every non-full stitch to its thread's new index.
 
-    Returns a list of problems; empty means it worked.
+    Stitch types in `replaced` are left alone: the editor is sending them already numbered
+    for the new palette. Returns a list of problems; empty means it worked.
     """
     old = doc["palette"]
     old_by_dmc = {t["dmc"]: t for t in old}
@@ -92,6 +135,8 @@ def apply_palette(
         palette.append(entry)
     new_index = {t["dmc"]: i for i, t in enumerate(palette)}
     for kind, label in PARTIAL_KINDS.items():
+        if kind in replaced:
+            continue
         for k, stitch in enumerate(doc["stitches"].get(kind, [])):
             t = stitch.get("t")
             if not isinstance(t, int) or not 0 <= t < len(old):
@@ -192,7 +237,8 @@ def edit_pattern(conn: Conn, pattern_id: int, edit: PatternEdit) -> Saved:
                 "A new palette needs the stitches with it.",
                 [{"path": "full", "message": "send the stitches with the new palette"}],
             )
-        problems = apply_palette(conn, doc, edit.palette)
+        given = edit.stitches.given() if edit.stitches else {}
+        problems = apply_palette(conn, doc, edit.palette, frozenset(given))
         if problems:
             raise unsaved(
                 "Those changes would break the pattern, so they were not saved.", problems
@@ -201,6 +247,11 @@ def edit_pattern(conn: Conn, pattern_id: int, edit: PatternEdit) -> Saved:
         doc["name"] = edit.name.strip() or doc["name"]
     if edit.full is not None:
         doc["stitches"]["full"] = edit.full
+    if edit.stitches is not None:
+        for key, stitches in edit.stitches.given().items():
+            doc["stitches"][key] = stitches
+    if edit.strands is not None:
+        doc["strands"] = {**doc["strands"], **edit.strands.model_dump()}
     if edit.view is not None:
         view = edit.view
         doc["view"] = {
