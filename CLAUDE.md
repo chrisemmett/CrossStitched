@@ -73,7 +73,7 @@ These are easy to get wrong. Follow them unless the owner says otherwise.
 
 - **Colour matching happens in CIELAB with CIEDE2000**, never RGB distance. Use `skimage.color.rgb2lab` and `deltaE_ciede2000`.
 - **Resizing uses area averaging** (`Image.BOX`), so one pixel becomes one stitch. Height = width × image aspect ratio, rounded.
-- **Reducing to N colours**: match every pixel to the full inventory, then repeatedly remove the thread with the fewest stitches and re-match its pixels, until N remain. Every colour in a pattern must be a thread the user owns.
+- **Reducing to N colours**: match every pixel to the full inventory, then repeatedly remove the thread with the fewest stitches and re-match its pixels, until N remain. Every colour in a pattern must be a thread the user owns. With no inventory imported, every DMC shade counts as owned (the owner's decision), and the app says so.
 - **The pattern is a grid of palette indices**, not an image. `-1` means no stitch. Partial stitches, backstitch and French knots are separate lists on top of that grid. Edits can never introduce a colour outside the palette.
 - **DMC numbers are strings** (`"310"`, `"blanc"`, `"B5200"`). Never cast them to int.
 - **DMC reference colours are approximations.** DMC publishes no official RGB values. User overrides of a shade's hex win over `data/dmc_reference.csv`.

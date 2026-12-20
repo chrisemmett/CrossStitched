@@ -62,6 +62,7 @@ The spec's open questions, answered by the owner on 20 December 2026:
 - Show a confetti score of isolated stitches. (#5)
 - Keep the rarest-first reduction rule, even though it can drop small details such as eye colour. (#5)
 - PDFs carry the author's name and a copyright line when set. (#11)
+- With no inventory imported, conversion uses all 454 DMC shades, and says so. (#7)
 
 ## Working on an epic
 
