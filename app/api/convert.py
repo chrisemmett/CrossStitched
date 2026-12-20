@@ -47,7 +47,7 @@ MAX_TRIM = 45  # percent from each edge
 
 
 class ConvertForm(BaseModel):
-    """Everything she can set before converting, with the spec's defaults."""
+    """Everything the user can set before converting, with the spec's defaults."""
 
     name: str = Field("", max_length=200)
     width: int = Field(100, ge=MIN_WIDTH, le=MAX_WIDTH)
@@ -185,7 +185,7 @@ def discard_upload(conn: sqlite3.Connection, upload_id: str) -> None:
 
 
 def available_threads(conn: sqlite3.Connection) -> tuple[list[DmcShade], bool]:
-    """Her inventory with her colour overrides applied, and whether it is the full DMC range.
+    """The inventory with the user's colour overrides applied, and whether it is the full DMC range.
 
     With no inventory imported, every DMC shade is available (the owner's decision), so a
     newcomer can try the app before typing in their threads.
@@ -213,9 +213,9 @@ def cropped_image(image: RGBA, crop: Crop | None) -> RGBA:
 
 
 def run(conn: sqlite3.Connection, image: RGBA, form: ConvertForm) -> Preview:
-    """Convert with her threads, or every DMC shade if she has none listed.
+    """Convert with the owned threads, or every DMC shade if none are listed.
 
-    Raises ValueError with a message she can act on.
+    Raises ValueError with a message the user can act on.
     """
     threads, full_range = available_threads(conn)
     h, w = image.shape[:2]
@@ -257,7 +257,7 @@ class Created:
 
 
 def create_from_upload(conn: sqlite3.Connection, upload: Upload, form: ConvertForm) -> Created:
-    """Convert, save the pattern, and let the photo go (unless she chose to keep it in the file)."""
+    """Convert, save the pattern, and drop the photo (unless chosen to be kept in the file)."""
     preview = run(conn, upload.image, form)
     pattern = build_pattern(upload, form, preview)
     pattern_id = store.save_new(conn, pattern)

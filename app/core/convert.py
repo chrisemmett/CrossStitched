@@ -1,7 +1,7 @@
 """The conversion pipeline: image in, stitch grid and palette out.
 
 Steps: crop, resize with area averaging (one pixel becomes one stitch), convert
-to CIELAB, match to her threads with CIEDE2000, reduce to N threads,
+to CIELAB, match to the owned threads with CIEDE2000, reduce to N threads,
 optionally dither, optionally tidy stray stitches.
 """
 
@@ -131,9 +131,9 @@ def crop_and_resize(
 
 
 def convert(rgba: RGBA, threads: Sequence[DmcShade], settings: ConvertSettings) -> ConversionResult:
-    """Turn an RGBA image into a stitch grid using only `threads` (her inventory).
+    """Turn an RGBA image into a stitch grid using only `threads` (the inventory).
 
-    `threads` must already carry her colour overrides.
+    `threads` must already carry the user's colour overrides.
     """
     if not threads:
         raise ValueError("Add some threads to your inventory first.")

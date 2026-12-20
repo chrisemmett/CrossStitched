@@ -169,7 +169,7 @@ def threads_of(doc: dict) -> list[dict]:
     return [{"dmc": t["dmc"], "symbol": t["symbol"]} for t in doc["palette"]]
 
 
-def test_editor_page_offers_her_inventory(client: TestClient, pattern_id: int) -> None:
+def test_editor_page_offers_the_inventory(client: TestClient, pattern_id: int) -> None:
     html = client.get(f"/patterns/{pattern_id}/edit").text
     data = json.loads(html.split("data-editor-data>")[1].split("</script>")[0])
     assert sorted(data["owned"]) == ["310", "321", "820", "blanc"]
@@ -187,7 +187,7 @@ def test_editor_page_offers_every_shade_with_no_inventory(client: TestClient) ->
     assert len(data["addable"]) == 454
 
 
-def test_patch_adds_a_thread_with_her_colour(client: TestClient, pattern_id: int) -> None:
+def test_patch_adds_a_thread_with_the_user_colour(client: TestClient, pattern_id: int) -> None:
     client.put("/api/shades/310", json={"hex": "#101820"})
     doc = current(client, pattern_id)
     palette = [*threads_of(doc), {"dmc": "310", "symbol": "✿"}]

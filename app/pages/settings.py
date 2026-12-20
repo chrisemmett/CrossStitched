@@ -1,4 +1,4 @@
-"""The settings page: stitches per skein and her own thread colours."""
+"""The settings page: stitches per skein and the user's own thread colours."""
 
 import sqlite3
 from typing import Annotated

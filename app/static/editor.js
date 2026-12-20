@@ -904,7 +904,7 @@
       this.requestRender();
     }
 
-    /** Add a thread from her inventory, or bring back one removed earlier. One undo step. */
+    /** Add a thread from the inventory, or bring back one removed earlier. One undo step. */
     addThread(shade) {
       const existing = this.palette.findIndex((t) => t.dmc === shade.dmc);
       if (existing >= 0 && !this.palette[existing].removed) {
@@ -1638,6 +1638,7 @@
     }
 
     onPointerDown(e) {
+      this.keyCursor = null;
       this.canvas.focus({ preventScroll: true });
       try {
         this.canvas.setPointerCapture(e.pointerId);
@@ -1715,6 +1716,7 @@
         }
       }
       if (!this.hover || this.hover.x !== c.x || this.hover.y !== c.y) {
+        this.keyCursor = null;
         this.hover = c;
         this.showPosition(c);
         this.requestRender();
@@ -1821,6 +1823,10 @@
         return;
       }
 
+      if (t === this.canvas && this.onCanvasKey(e, key)) {
+        e.preventDefault();
+        return;
+      }
       if (e.key === " ") {
         this.onSpace(e, t);
         return;
@@ -1846,6 +1852,58 @@
       } else if (key === "c" && !e.repeat) this.setComparing(true);
       else return;
       e.preventDefault();
+    }
+
+    /* Keyboard drawing on the focused canvas: arrows move a cursor (Shift: 10 squares),
+     * Enter uses the current tool there. Backstitch and knots go on the cursor square's
+     * top left corner; partial stitches in its top left quarter. */
+    onCanvasKey(e, key) {
+      const steps = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] };
+      if (steps[key]) {
+        const n = e.shiftKey ? 10 : 1;
+        const from = this.keyCursor || this.hover || { x: 0, y: 0 };
+        const c = this.clampCell({ x: from.x + steps[key][0] * n, y: from.y + steps[key][1] * n });
+        this.moveKeyCursor(c);
+        return true;
+      }
+      if (key !== "enter" || !this.keyCursor || this.tool === "select") return false;
+      const c = this.keyCursor;
+      this.pointerFraction = { x: c.x, y: c.y, fx: 0.25, fy: 0.25 };
+      this.hoverPoint = { x: c.x, y: c.y };
+      if (this.startTool(c)) this.endStroke();
+      this.describeCell(c);
+      return true;
+    }
+
+    moveKeyCursor(c) {
+      this.keyCursor = c;
+      this.hover = c;
+      this.hoverPoint = { x: c.x, y: c.y };
+      this.showPosition(c);
+      // Keep the cursor on screen.
+      const size = this.cellCss();
+      const rect = this.canvas.getBoundingClientRect();
+      const margin = size * 2;
+      const shift = (start, length) => {
+        if (start < margin) return margin - start;
+        if (start + size > length - margin) return length - margin - start - size;
+        return 0;
+      };
+      const dx = shift(this.ox + c.x * size, rect.width);
+      const dy = shift(this.oy + c.y * size, rect.height);
+      this.ox += dx;
+      this.oy += dy;
+      if (dx || dy) this.viewMoved();
+      else this.requestRender();
+      this.describeCell(c);
+    }
+
+    describeCell(c) {
+      const v = this.cells[c.y * this.w + c.x];
+      const partial = this.partialAt.get(c.y * this.w + c.x);
+      const t = v >= 0 ? this.palette[v] : partial ? this.palette[partial[0].s.t] : null;
+      const what = t ? `${v >= 0 ? "" : "partial, "}${t.dmc} ${t.name}` : "empty";
+      this.say(`Row ${c.y + 1}, column ${c.x + 1}: ${what}.`);
     }
 
     onSpace(e, target) {
@@ -2187,7 +2245,7 @@
       if (!bounds) this.selection = null;
     }
 
-    /** Threads to use for a pasted clip: the same DMC if the pattern has it or she owns it,
+    /** Threads to use for a pasted clip: the same DMC if the pattern has it or it is owned,
      * else the nearest owned thread (CIEDE2000). Returns {map, steps, notes}. */
     mapClipThreads(clip) {
       const map = new Int16Array(clip.threads.length);
