@@ -8,6 +8,7 @@
   "erase": "M7 21h12M5 15l8-8 6 6-6 6H9l-4-4z",
   "fill": "M5 11l7-7 7 7-7 7-7-7zM19 15s2 2.5 2 4a2 2 0 01-4 0c0-1.5 2-4 2-4z",
   "picker": "M14 4l6 6-2 2-6-6 2-2zM12 8l-8 8v4h4l8-8",
+  "select": "M4 4h3M10 4h4M17 4h3v3M20 10v4M20 17v3h-3M14 20h-4M7 20H4v-3M4 14v-4M4 7V4",
 } %}
 {% macro icon(path) %}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ path }}"/></svg>{% endmacro %}
 {% block content %}
@@ -18,7 +19,7 @@
   </div>
 
   <div class="editor-tools" role="toolbar" aria-label="Tools" aria-orientation="vertical">
-    {% for id_, label, key in [("paint", "Paint", "P"), ("erase", "Erase", "E"), ("fill", "Fill", "F"), ("picker", "Picker", "I")] %}
+    {% for id_, label, key in [("paint", "Paint", "P"), ("erase", "Erase", "E"), ("fill", "Fill", "F"), ("picker", "Picker", "I"), ("select", "Select", "S")] %}
     <button type="button" class="tool" data-tool="{{ id_ }}" aria-pressed="{{ 'true' if id_ == 'paint' else 'false' }}"
             title="{{ label }} ({{ key }})" aria-keyshortcuts="{{ key }}">{{ icon(icons[id_]) }}<span>{{ label }}</span></button>
     {% endfor %}
@@ -57,10 +58,23 @@
         </div>
       </div>
     </div>
+    <div class="selection-bar" data-selection-bar hidden>
+      <button type="button" class="secondary" data-control="sel-copy" title="Copy (Ctrl+C)">Copy</button>
+      <button type="button" class="secondary" data-control="sel-cut" title="Cut (Ctrl+X)">Cut</button>
+      <button type="button" class="secondary" data-control="sel-delete" title="Delete (Delete)">Delete</button>
+      <button type="button" class="secondary" data-control="sel-paste" title="Paste (Ctrl+V)">Paste</button>
+      <span class="bar-divider" aria-hidden="true"></span>
+      <button type="button" class="secondary" data-control="sel-flip-h" title="Flip left to right (H)">Flip ↔</button>
+      <button type="button" class="secondary" data-control="sel-flip-v" title="Flip top to bottom (V)">Flip ↕</button>
+      <button type="button" data-control="sel-place" title="Place (Enter)">Place</button>
+      <button type="button" class="secondary" data-control="sel-cancel" title="Cancel (Esc)">Cancel</button>
+      <label class="choice"><input type="checkbox" data-control="paste-erases"> Empty squares erase when pasting</label>
+    </div>
+    <p class="editor-message muted" data-message role="status" aria-live="polite"></p>
     <div class="editor-stage">
       <canvas tabindex="0" role="img" aria-label="Pattern, {{ pattern.width }} by {{ pattern.height }} stitches"></canvas>
     </div>
-    <p class="editor-help muted">Space and drag, or two fingers, to move around. Ctrl and scroll, or pinch, to zoom.</p>
+    <p class="editor-help muted">Space and drag, or two fingers, to move around. Ctrl and scroll, or pinch, to zoom. With Select (S), drag to select, Shift and drag to add, drag a selection to move it.</p>
   </section>
 
   <aside class="editor-threads" aria-labelledby="threads-heading">

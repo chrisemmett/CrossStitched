@@ -1058,3 +1058,27 @@ main.editor-page {
   cursor: pointer;
   margin-top: 1rem;
 }
+
+.selection-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.5rem 0;
+}
+
+.selection-bar button {
+  min-height: 36px;
+  padding: 0 0.85rem;
+}
+
+.bar-divider {
+  width: 1px;
+  align-self: stretch;
+  background: var(--line);
+}
+
+.editor-message {
+  min-height: 1.4em;
+  margin: 0 0 0.25rem;
+}
