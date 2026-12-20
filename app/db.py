@@ -206,3 +206,15 @@ def list_patterns(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     return conn.execute(
         "SELECT id, name, created, modified FROM patterns ORDER BY modified DESC, id DESC"
     ).fetchall()
+
+
+def update_pattern(
+    conn: sqlite3.Connection, pattern_id: int, name: str, modified: str, data: str
+) -> bool:
+    """Replace a saved pattern's file text. Returns False if there is no such pattern."""
+    with conn:
+        cur = conn.execute(
+            "UPDATE patterns SET name = ?, modified = ?, data = ? WHERE id = ?",
+            (name, modified, data, pattern_id),
+        )
+    return cur.rowcount == 1
