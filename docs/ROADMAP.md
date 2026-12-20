@@ -19,7 +19,7 @@ The pure Python core, fully tested, with no UI beyond inventory import.
 | --- | --- |
 | #7 Image to pattern (conversion UI) | Upload, crop, settings with live preview, `POST /api/convert` |
 
-**Milestone:** a photo becomes a pattern of threads she owns.
+**Milestone:** a photo becomes a pattern of threads the stitcher owns.
 
 ## Phase 3: Edit and keep
 
@@ -29,7 +29,7 @@ The pure Python core, fully tested, with no UI beyond inventory import.
 | #9 Palette panel and thread management | Swap, highlight, add thread, counts |
 | #10 Saving, autosave and .stitch.json import/export | Autosave, pattern list, JSON download and import |
 
-**Milestone:** she can touch up a pattern and nothing is ever lost.
+**Milestone:** the stitcher can touch up a pattern and nothing is ever lost.
 
 ## Phase 4: Stitch from it
 

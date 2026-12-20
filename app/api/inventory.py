@@ -68,7 +68,7 @@ class Settings(BaseModel):
 
 
 def shades(conn: sqlite3.Connection) -> dict[str, DmcShade]:
-    """Every DMC shade with her overrides applied. Use this, not the raw reference."""
+    """Every DMC shade with the user's overrides applied. Use this, not the raw reference."""
     return apply_overrides(reference(), db.get_overrides(conn))
 
 
@@ -159,7 +159,7 @@ def list_shades(conn: Conn) -> list[Shade]:
 
 @router.put("/shades/{code}")
 def override_shade(code: str, update: ShadeUpdate, conn: Conn) -> Shade:
-    """Set her own hex for a shade that looks wrong next to the real thread."""
+    """Set the user's own hex for a shade that looks wrong next to the real thread."""
     canonical = resolve_code(code)
     try:
         hex_value = normalise_hex(update.hex)

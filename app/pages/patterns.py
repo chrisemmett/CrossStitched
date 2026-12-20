@@ -222,7 +222,7 @@ def editor_page(request: Request, conn: Conn, pattern_id: int) -> HTMLResponse:
         "total": sum(counts),
         "size": finished_size(pattern.width, pattern.height, pattern.fabric.count).describe(),
         "editor_data": {
-            # Threads she can add: her inventory, or every shade when she has none listed.
+            # Threads that can be added: the inventory, or every shade when none are listed.
             "addable": [{"dmc": t.dmc, "name": t.name, "hex": t.hex} for t in owned],
             "owned": None if full_range else [t.dmc for t in owned],
             "symbols": list(SYMBOLS),

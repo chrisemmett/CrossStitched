@@ -1,4 +1,4 @@
-"""The inventory page: import a CSV, see her threads."""
+"""The inventory page: import a CSV, see the threads."""
 
 import sqlite3
 from typing import Annotated

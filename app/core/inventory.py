@@ -20,7 +20,7 @@ _DMC_PREFIX = re.compile(r"^dmc[\s#:-]*", re.IGNORECASE)
 
 @dataclass(frozen=True, slots=True)
 class InventoryItem:
-    """One thread she owns. `quantity` is skeins, or None when not given."""
+    """One owned thread. `quantity` is skeins, or None when not given."""
 
     dmc: str
     quantity: float | None = None
@@ -141,7 +141,7 @@ def normalise_hex(value: str) -> str:
 def apply_overrides(
     reference: Mapping[str, DmcShade], overrides: Mapping[str, str]
 ) -> dict[str, DmcShade]:
-    """The shades to use everywhere: her hex overrides win over the reference table."""
+    """The shades to use everywhere: the user's hex overrides win over the reference table."""
     return {
         code: replace(shade, hex=overrides[code]) if code in overrides else shade
         for code, shade in reference.items()
@@ -172,7 +172,7 @@ def shortfalls(
     inventory: Mapping[str, float | None],
     stitches_per_skein: int = DEFAULT_STITCHES_PER_SKEIN,
 ) -> list[Shortfall]:
-    """Threads where a pattern needs more skeins than she owns. Warn only, never block.
+    """Threads where a pattern needs more skeins than are owned. Warn only, never block.
 
     Threads with no quantity recorded are not flagged: we cannot know.
     """

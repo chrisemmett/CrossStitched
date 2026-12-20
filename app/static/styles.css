@@ -836,8 +836,13 @@ main.editor-page {
   gap: 2px;
 }
 
+/* Unused threads: a faded swatch and muted text, still readable (WCAG AA). */
+.thread-row.is-unused .thread-swatch {
+  opacity: 0.45;
+}
+
 .thread-row.is-unused .thread {
-  opacity: 0.55;
+  color: var(--muted);
 }
 
 .thread-row.is-highlighted .thread {

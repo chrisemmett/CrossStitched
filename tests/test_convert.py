@@ -157,7 +157,7 @@ def test_fully_transparent_picture() -> None:
 
 
 def test_overridden_colour_is_used_for_matching() -> None:
-    # Pretend her 321 looks pure green: a green picture should then use 321.
+    # Pretend the user's 321 looks pure green: a green picture should then use 321.
     owned = [DmcShade("321", "Red", "#00FF00"), reference()["310"]]
     img = np.zeros((10, 10, 3), np.uint8)
     img[...] = [0, 255, 0]
