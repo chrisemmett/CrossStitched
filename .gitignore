@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Local data: never commit databases, uploads, photos or real inventories
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+instance/
+uploads/
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.webp
+inventory*.csv
+!tests/fixtures/**
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
