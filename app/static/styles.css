@@ -12,6 +12,11 @@ body {
   margin: 0;
 }
 
+/* Elements given display rules below must still disappear when hidden. */
+[hidden] {
+  display: none !important;
+}
+
 .site-header {
   padding: 0.75rem 1.5rem;
   border-bottom: 1px solid var(--line);
@@ -710,8 +715,152 @@ main.editor-page {
   background: #e3f0ee;
 }
 
-.editor-threads .thread.is-unused {
+.thread-row {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.thread-row.is-unused .thread {
   opacity: 0.55;
+}
+
+.thread-row.is-highlighted .thread {
+  box-shadow: inset 0 0 0 2px #c2410c;
+}
+
+.editor-threads .thread-menu {
+  flex: none;
+  width: 1.9rem;
+  border-radius: 8px;
+  font-size: 1.1rem;
+  color: var(--muted);
+}
+
+.editor-threads .thread-menu:hover {
+  background: var(--paper);
+}
+
+.flag {
+  display: block;
+  font-size: 0.75rem;
+  color: #8a4b00;
+}
+
+.editor-threads .hint {
+  font-size: 0.78rem;
+  margin: 0 0 0.5rem;
+}
+
+.thread-tally {
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.editor-threads .add-thread {
+  width: 100%;
+  margin-top: 0.6rem;
+  min-height: 2.5rem;
+  border: 1px dashed #b9b4a6;
+  border-radius: 8px;
+  background: var(--paper);
+  color: #0f6b66;
+  font-weight: 600;
+}
+
+.editor-threads .add-thread:disabled {
+  color: #9a9a9a;
+  cursor: default;
+}
+
+.editor-dialog {
+  width: min(28rem, calc(100vw - 2rem));
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0 1.25rem 1rem;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 20%);
+}
+
+.editor-dialog::backdrop {
+  background: rgb(0 0 0 / 30%);
+}
+
+.editor-dialog h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 1.15rem;
+}
+
+.dialog-section {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 0.75rem 0 0;
+  padding: 0.75rem 0 0;
+}
+
+.dialog-section legend {
+  font-weight: 600;
+  padding: 0;
+  float: left;
+  width: 100%;
+  margin-bottom: 0.5rem;
+}
+
+.dialog-section .inline-form {
+  clear: both;
+}
+
+.dialog-section select {
+  flex: 1;
+  min-width: 0;
+}
+
+.editor-dialog .hint {
+  font-size: 0.85rem;
+  margin: 0.4rem 0 0;
+}
+
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
+
+.editor-dialog input[type="search"] {
+  display: block;
+  width: 100%;
+  margin: 0.3rem 0 0.75rem;
+  padding: 0 0.6rem;
+}
+
+.add-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 22rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.add-choice {
+  width: 100%;
+  min-height: 2.6rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.3rem 0.6rem;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  color: var(--ink);
+  text-align: left;
+}
+
+.add-choice:hover,
+.add-choice:focus-visible {
+  background: #e3f0ee;
 }
 
 .thread-swatch {

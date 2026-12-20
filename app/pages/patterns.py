@@ -9,11 +9,13 @@ from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, Response
 
 from app import db
+from app.api.convert import available_threads
 from app.api.inventory import get_stitches_per_skein
 from app.core.inventory import shortfalls, skeins_needed
 from app.core.pattern import Pattern, Thread
 from app.core.preview import chart_pages, finished_size, png_data_uri, render_grid
 from app.core.reduce import confetti_score
+from app.core.symbols import MAX_SYMBOLS, SYMBOLS
 from app.export.stitch_json import read_stitch_json
 from app.templating import Conn, templates
 
@@ -93,18 +95,23 @@ def download(conn: Conn, pattern_id: int) -> Response:
 
 @router.get("/patterns/{pattern_id}/edit", response_class=HTMLResponse)
 def editor_page(request: Request, conn: Conn, pattern_id: int) -> HTMLResponse:
-    """The editor. The page holds the controls; editor.js loads the stitches from the API."""
+    """The editor. editor.js loads the stitches from the API and builds the thread list."""
     _, pattern = load_pattern(conn, pattern_id)
     counts = full_stitch_counts(pattern)
+    owned, full_range = available_threads(conn)
     context = {
         "id": pattern_id,
         "pattern": pattern,
-        "threads": [
-            {"thread": t, "count": c, "ink": ink_for(t.hex)}
-            for t, c in zip(pattern.palette, counts, strict=True)
-        ],
+        "used": sum(1 for c in counts if c),
         "total": sum(counts),
         "size": finished_size(pattern.width, pattern.height, pattern.fabric.count).describe(),
+        "editor_data": {
+            # Threads she can add: her inventory, or every shade when she has none listed.
+            "addable": [{"dmc": t.dmc, "name": t.name, "hex": t.hex} for t in owned],
+            "owned": None if full_range else [t.dmc for t in owned],
+            "symbols": list(SYMBOLS),
+            "maxThreads": MAX_SYMBOLS,
+        },
     }
     return templates.TemplateResponse(request, "editor.html", context)
 

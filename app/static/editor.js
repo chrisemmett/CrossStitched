@@ -17,6 +17,8 @@
   const UNDO_LIMIT = 200;
   const OVERLAY_ALPHA = 0.3;
   const STAGE_COLOUR = "#E6E3DB";
+  const FADE = 0.78; // how far other threads fade towards white while one is highlighted
+  const LONG_PRESS_MS = 550;
 
   // Pure helpers, exposed on window.CrossStitchedEditor for testing.
 
@@ -143,6 +145,9 @@
       this.glyphs = new Map();
       this.renderQueued = false;
       this.countsDirty = true;
+      this.highlight = null;
+      this.data = JSON.parse(root.querySelector("[data-editor-data]").textContent);
+      this.owned = this.data.owned ? new Set(this.data.owned) : null;
     }
 
     async load() {
@@ -152,11 +157,14 @@
       this.w = doc.grid.width;
       this.h = doc.grid.height;
       this.cells = Int16Array.from(doc.stitches.full);
-      this.palette = doc.palette.map((t) => ({ ...t, rgb: hexToRgb(t.hex), ink: inkFor(t.hex) }));
+      // Removed threads stay in this list (hidden) until the page closes, so undo can bring
+      // them back with the same index. Saving sends only the threads still in the pattern.
+      this.palette = doc.palette.map((t) => this.makeThread(t));
       this.fabric = hexToRgb(doc.fabric?.colour ?? "#F5F1E6");
-      this.counts = new Int32Array(this.palette.length);
+      this.counts = this.palette.map(() => 0);
       for (const v of this.cells) if (v >= 0) this.counts[v]++;
-      if (!this.palette.length) this.colour = NO_STITCH;
+      this.colour = this.palette.length ? 0 : NO_STITCH;
+      this.buildThreadList();
 
       this.offscreen = document.createElement("canvas");
       this.offscreen.width = this.w;
@@ -194,7 +202,12 @@
 
     paintPixel(i) {
       const v = this.cells[i];
-      const [r, g, b] = v >= 0 ? this.palette[v].rgb : this.fabric;
+      let rgb = this.fabric;
+      if (v >= 0) {
+        const t = this.palette[v];
+        rgb = this.highlight === null || v === this.highlight ? t.rgb : t.faded;
+      }
+      const [r, g, b] = rgb;
       const p = i * 4;
       this.pixels.data[p] = r;
       this.pixels.data[p + 1] = g;
@@ -206,7 +219,7 @@
     setCell(i, v) {
       const old = this.cells[i];
       if (old === v) return;
-      if (v < NO_STITCH || v >= this.palette.length) return;
+      if (v !== NO_STITCH && !this.usable(v)) return;
       if (this.stroke && !this.stroke.has(i)) this.stroke.set(i, old);
       if (old >= 0) this.counts[old]--;
       if (v >= 0) this.counts[v]++;
@@ -242,7 +255,11 @@
       const idx = Int32Array.from(changes.keys());
       const before = Int16Array.from(changes.values());
       const after = Int16Array.from(idx, (i) => this.cells[i]);
-      this.undoStack.push({ idx, before, after });
+      this.pushStep({ kind: "cells", idx, before, after });
+    }
+
+    pushStep(step) {
+      this.undoStack.push(step);
       if (this.undoStack.length > UNDO_LIMIT) this.undoStack.shift();
       this.redoStack = [];
       this.changed();
@@ -255,7 +272,13 @@
       if (changes) for (const [i, old] of changes) this.setCell(i, old);
     }
 
-    applyStep(step, values) {
+    /** Steps are undone strictly in reverse, so a removed thread is back before its stitches. */
+    applyStep(step, which) {
+      if (step.kind === "thread") {
+        this.setRemoved(step.index, step[which]);
+        return;
+      }
+      const values = step[which];
       for (let k = 0; k < step.idx.length; k++) this.setCell(step.idx[k], values[k]);
     }
 
@@ -263,7 +286,7 @@
       if (this.stroke) this.endStroke();
       const step = this.undoStack.pop();
       if (!step) return;
-      this.applyStep(step, step.before);
+      this.applyStep(step, "before");
       this.redoStack.push(step);
       this.changed();
     }
@@ -271,7 +294,7 @@
     redo() {
       const step = this.redoStack.pop();
       if (!step) return;
-      this.applyStep(step, step.after);
+      this.applyStep(step, "after");
       this.undoStack.push(step);
       this.changed();
     }
@@ -280,6 +303,236 @@
       this.edits++;
       this.updateControls();
       this.setStatus("Unsaved changes");
+    }
+
+    // Threads
+
+    makeThread(t) {
+      const rgb = hexToRgb(t.hex);
+      return {
+        dmc: t.dmc,
+        name: t.name,
+        hex: t.hex,
+        symbol: t.symbol,
+        rgb,
+        faded: rgb.map((c) => Math.round(c + (255 - c) * FADE)),
+        ink: inkFor(t.hex),
+        removed: false,
+      };
+    }
+
+    usable(v) {
+      return v >= 0 && v < this.palette.length && !this.palette[v].removed;
+    }
+
+    activeThreads() {
+      return this.palette.filter((t) => !t.removed).length;
+    }
+
+    buildThreadList() {
+      this.threadList = this.root.querySelector("[data-thread-list]");
+      this.threadTemplate = this.root.querySelector("[data-thread-template]");
+      this.palette.forEach((_, i) => this.addRow(i));
+    }
+
+    addRow(i) {
+      const t = this.palette[i];
+      const row = this.threadTemplate.content.firstElementChild.cloneNode(true);
+      const pick = row.querySelector(".thread");
+      const swatch = row.querySelector(".thread-swatch");
+      swatch.style.background = t.hex;
+      swatch.style.color = t.ink;
+      swatch.textContent = t.symbol;
+      row.querySelector("[data-dmc]").textContent = t.dmc;
+      row.querySelector("[data-name]").textContent = t.name;
+      row.querySelector("[data-flag]").hidden = !this.owned || this.owned.has(t.dmc);
+      const menu = row.querySelector(".thread-menu");
+      menu.setAttribute("aria-label", `Options for DMC ${t.dmc} ${t.name}`);
+      menu.title = "Highlight, replace or remove";
+      pick.addEventListener("click", () => {
+        if (row.dataset.longPressed) {
+          delete row.dataset.longPressed;
+          return;
+        }
+        this.setColour(i);
+      });
+      menu.addEventListener("click", () => this.openThreadDialog(i));
+      row.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        this.openThreadDialog(i);
+      });
+      // Long press for touch screens that don't send contextmenu (iPad Safari).
+      let timer = null;
+      pick.addEventListener("pointerdown", (e) => {
+        if (e.pointerType !== "touch" && e.pointerType !== "pen") return;
+        timer = setTimeout(() => {
+          row.dataset.longPressed = "1";
+          this.openThreadDialog(i);
+        }, LONG_PRESS_MS);
+      });
+      for (const ev of ["pointerup", "pointercancel", "pointerleave"]) {
+        pick.addEventListener(ev, () => clearTimeout(timer));
+      }
+      t.row = row;
+      this.threadList.append(row);
+    }
+
+    setRemoved(i, removed) {
+      const t = this.palette[i];
+      t.removed = removed;
+      t.row.hidden = removed;
+      if (removed && this.colour === i) {
+        const next = this.palette.findIndex((p) => !p.removed);
+        this.colour = next;
+      }
+      if (removed && this.highlight === i) this.setHighlight(null);
+      this.countsDirty = true;
+      this.updateControls();
+      this.requestRender();
+    }
+
+    /** Add a thread from her inventory, or bring back one removed earlier. One undo step. */
+    addThread(shade) {
+      const existing = this.palette.findIndex((t) => t.dmc === shade.dmc);
+      if (existing >= 0 && !this.palette[existing].removed) {
+        this.setColour(existing);
+        return;
+      }
+      if (this.activeThreads() >= this.data.maxThreads) return;
+      let i = existing;
+      if (i < 0) {
+        // Symbols of removed threads stay taken, so undo can never cause a clash.
+        const taken = new Set(this.palette.map((t) => t.symbol));
+        const symbol = this.data.symbols.find((s) => !taken.has(s));
+        if (!symbol) return;
+        this.palette.push(this.makeThread({ ...shade, symbol }));
+        this.counts.push(0);
+        i = this.palette.length - 1;
+        this.palette[i].removed = true;
+        this.addRow(i);
+      }
+      this.setRemoved(i, false);
+      this.pushStep({ kind: "thread", index: i, before: true, after: false });
+      this.setColour(i);
+    }
+
+    removeThread(i) {
+      if (this.counts[i] !== 0 || this.palette[i].removed) return;
+      this.setRemoved(i, true);
+      this.pushStep({ kind: "thread", index: i, before: false, after: true });
+    }
+
+    /** Every stitch of one thread becomes another: one undo step. */
+    replaceAll(from, to) {
+      if (from === to || !this.usable(from) || !this.usable(to)) return;
+      this.beginStroke();
+      for (let i = 0; i < this.cells.length; i++) if (this.cells[i] === from) this.setCell(i, to);
+      this.endStroke();
+    }
+
+    setHighlight(i) {
+      this.highlight = i;
+      for (let k = 0; k < this.cells.length; k++) this.paintPixel(k);
+      this.dirtyRect = [0, 0, this.w, this.h];
+      this.root.classList.toggle("is-highlighting", i !== null);
+      this.palette.forEach((t, k) => t.row.classList.toggle("is-highlighted", k === i));
+      this.requestRender();
+    }
+
+    openThreadDialog(i) {
+      const t = this.palette[i];
+      const dialog = this.root.querySelector("[data-dialog=thread]");
+      const n = this.counts[i];
+      const swatch = dialog.querySelector("[data-thread-swatch]");
+      swatch.style.background = t.hex;
+      swatch.style.color = t.ink;
+      swatch.textContent = t.symbol;
+      dialog.querySelector("[data-thread-title]").textContent = `DMC ${t.dmc} ${t.name}`;
+      let summary = `${n.toLocaleString("en-GB")} stitch${n === 1 ? "" : "es"}.`;
+      if (this.owned && !this.owned.has(t.dmc)) summary += " Not in your inventory.";
+      dialog.querySelector("[data-thread-summary]").textContent = summary;
+
+      const highlight = dialog.querySelector("[data-action=highlight]");
+      highlight.textContent = this.highlight === i ? "Stop highlighting" : "Highlight its stitches";
+      highlight.onclick = () => {
+        this.setHighlight(this.highlight === i ? null : i);
+        dialog.close();
+      };
+
+      const select = dialog.querySelector("[data-replace-target]");
+      select.replaceChildren(
+        ...this.palette
+          .map((p, k) => [p, k])
+          .filter(([p, k]) => !p.removed && k !== i)
+          .map(([p, k]) => new Option(`${p.dmc} ${p.name}`, String(k))),
+      );
+      const replace = dialog.querySelector("[data-action=replace]");
+      replace.disabled = !select.options.length || n === 0;
+      select.disabled = !select.options.length;
+      replace.onclick = () => {
+        this.replaceAll(i, Number(select.value));
+        dialog.close();
+      };
+
+      const remove = dialog.querySelector("[data-action=remove]");
+      remove.disabled = n > 0;
+      dialog.querySelector("[data-remove-hint]").textContent =
+        n > 0
+          ? "Replace or erase its stitches first; a thread with stitches can't be removed."
+          : "It has no stitches, so it can go. Undo brings it back.";
+      remove.onclick = () => {
+        this.removeThread(i);
+        dialog.close();
+      };
+      dialog.showModal();
+    }
+
+    openAddDialog() {
+      if (this.activeThreads() >= this.data.maxThreads) return;
+      const dialog = this.root.querySelector("[data-dialog=add]");
+      const search = dialog.querySelector("[data-add-search]");
+      const list = dialog.querySelector("[data-add-list]");
+      const empty = dialog.querySelector("[data-add-empty]");
+      dialog.querySelector("[data-add-source]").textContent = this.owned
+        ? "From your inventory."
+        : "Your inventory is empty, so every DMC shade is offered.";
+      const inPattern = new Set(this.palette.filter((t) => !t.removed).map((t) => t.dmc));
+      const choices = this.data.addable.filter((s) => !inPattern.has(s.dmc));
+      const show = () => {
+        const q = search.value.trim().toLowerCase().replace(/^dmc\s*/, "");
+        const matches = choices.filter(
+          (s) => !q || s.dmc.toLowerCase().startsWith(q) || s.name.toLowerCase().includes(q),
+        );
+        list.replaceChildren(
+          ...matches.map((s) => {
+            const li = document.createElement("li");
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "add-choice";
+            const sw = document.createElement("span");
+            sw.className = "thread-swatch";
+            sw.style.background = s.hex;
+            sw.setAttribute("aria-hidden", "true");
+            const label = document.createElement("span");
+            label.innerHTML = "<strong></strong> <span class=\"muted\"></span>";
+            label.querySelector("strong").textContent = s.dmc;
+            label.querySelector(".muted").textContent = s.name;
+            b.append(sw, label);
+            b.addEventListener("click", () => {
+              this.addThread(s);
+              dialog.close();
+            });
+            li.append(b);
+            return li;
+          }),
+        );
+        empty.hidden = matches.length > 0;
+      };
+      search.value = "";
+      search.oninput = show;
+      show();
+      dialog.showModal();
+      search.focus();
     }
 
     // Tools
@@ -533,7 +786,7 @@
         const size = gy(y + 1) - top;
         for (let x = x0; x < x1; x++) {
           const v = this.cells[y * this.w + x];
-          if (v < 0) continue;
+          if (v < 0 || (this.highlight !== null && v !== this.highlight)) continue;
           const left = gx(x);
           ctx.drawImage(this.glyph(v, size, symbolsOnly), left, top);
         }
@@ -584,15 +837,13 @@
       root.querySelectorAll("[data-brush]").forEach((b) =>
         b.addEventListener("click", () => this.setBrush(Number(b.dataset.brush))),
       );
-      root.querySelectorAll("[data-thread]").forEach((b) =>
-        b.addEventListener("click", () => this.setColour(Number(b.dataset.thread))),
-      );
       const on = (name, event, fn) => {
         const el = root.querySelector(`[data-control=${name}]`);
         if (el) el.addEventListener(event, fn);
         return el;
       };
       on("undo", "click", () => this.undo());
+      on("add-thread", "click", () => this.openAddDialog());
       on("redo", "click", () => this.redo());
       on("save", "click", () => this.save());
       on("zoom-in", "click", () => this.zoomBy(ZOOM_STEP));
@@ -666,13 +917,16 @@
       root.querySelectorAll("[data-brush]").forEach((b) =>
         b.setAttribute("aria-pressed", String(Number(b.dataset.brush) === this.brush)),
       );
-      root.querySelectorAll("[data-thread]").forEach((b) =>
-        b.setAttribute("aria-pressed", String(Number(b.dataset.thread) === this.colour)),
+      this.palette.forEach((t, i) =>
+        t.row.querySelector(".thread").setAttribute("aria-pressed", String(i === this.colour)),
       );
       const set = (name, prop, value) => {
         const el = root.querySelector(`[data-control=${name}]`);
         if (el) el[prop] = value;
       };
+      const full = this.activeThreads() >= this.data.maxThreads;
+      set("add-thread", "disabled", full);
+      set("add-thread", "title", full ? `A pattern can have at most ${this.data.maxThreads} threads.` : "");
       set("undo", "disabled", !this.undoStack.length);
       set("redo", "disabled", !this.redoStack.length);
       set("save", "disabled", this.saving || this.edits === this.savedEdits);
@@ -688,10 +942,11 @@
       this.countsDirty = false;
       let used = 0;
       let total = 0;
-      this.root.querySelectorAll("[data-thread]").forEach((b) => {
-        const n = this.counts[Number(b.dataset.thread)];
-        b.querySelector("[data-count]").textContent = n.toLocaleString("en-GB");
-        b.classList.toggle("is-unused", n === 0);
+      this.palette.forEach((t, i) => {
+        if (t.removed) return;
+        const n = this.counts[i];
+        t.row.querySelector("[data-count]").textContent = n.toLocaleString("en-GB");
+        t.row.classList.toggle("is-unused", n === 0);
         if (n) used++;
         total += n;
       });
@@ -701,6 +956,7 @@
       };
       set("used", `${used} colour${used === 1 ? "" : "s"}`);
       set("total", `${total.toLocaleString("en-GB")} stitch${total === 1 ? "" : "es"}`);
+      set("threads", `${this.activeThreads()} of ${this.data.maxThreads}`);
     }
 
     updateCursor() {
@@ -840,6 +1096,7 @@
     }
 
     onKeyDown(e) {
+      if (this.root.querySelector("dialog[open]")) return;
       const t = e.target;
       const typing =
         t.isContentEditable ||
@@ -912,7 +1169,17 @@
       this.updateControls();
       this.setStatus("Saving…");
       const body = { view: this.view() };
-      if (edits !== this.savedEdits) body.full = Array.from(this.cells);
+      if (edits !== this.savedEdits) {
+        // Only the threads still in the pattern, renumbered in order.
+        const remap = new Int16Array(this.palette.length).fill(NO_STITCH);
+        body.palette = [];
+        this.palette.forEach((t, i) => {
+          if (t.removed) return;
+          remap[i] = body.palette.length;
+          body.palette.push({ dmc: t.dmc, symbol: t.symbol });
+        });
+        body.full = Array.from(this.cells, (v) => (v >= 0 ? remap[v] : NO_STITCH));
+      }
       try {
         const response = await fetch(this.url, {
           method: "PATCH",
