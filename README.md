@@ -45,7 +45,7 @@ uv run pytest                              # run the tests
 uv run ruff check . && uv run ruff format . # lint and format
 ```
 
-See [CLAUDE.md](CLAUDE.md) for the architecture, the colour-matching rules and the `.stitch.json` format.
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the plan, and [CLAUDE.md](CLAUDE.md) for the architecture, the colour-matching rules and the `.stitch.json` format.
 
 ## Built with
 
