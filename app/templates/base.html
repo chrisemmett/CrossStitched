@@ -12,7 +12,7 @@
   <header class="site-header">
     <a class="brand" href="/">CrossStitched</a>
     <nav aria-label="Main">
-      <a href="/convert"{% if request.url.path.startswith("/convert") %} aria-current="page"{% endif %}>New pattern</a>
+      <a href="/convert"{% if request.url.path.startswith("/convert") or request.url.path.startswith("/new") %} aria-current="page"{% endif %}>New pattern</a>
       <a href="/inventory"{% if request.url.path == "/inventory" %} aria-current="page"{% endif %}>Inventory</a>
       <a href="/settings"{% if request.url.path == "/settings" %} aria-current="page"{% endif %}>Settings</a>
     </nav>

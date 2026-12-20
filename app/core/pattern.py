@@ -276,3 +276,38 @@ def reconvert(
 
 
 __all__ = ["NO_STITCH", "Pattern", "pattern_from_conversion", "reconvert"]
+
+
+BLANK_MIN, BLANK_MAX = 5, 400
+
+
+def blank_pattern(
+    *,
+    name: str,
+    width: int,
+    height: int,
+    threads: list[tuple[str, str, str]],
+    thumbnail: str,
+    fabric: Fabric | None = None,
+    now: str | None = None,
+) -> Pattern:
+    """A new pattern with no stitches, from (dmc, name, hex) threads, for drawing by hand."""
+    if not (BLANK_MIN <= width <= BLANK_MAX and BLANK_MIN <= height <= BLANK_MAX):
+        raise ValueError(f"Width and height must be {BLANK_MIN} to {BLANK_MAX} stitches.")
+    if not threads:
+        raise ValueError("Choose at least one thread to start with.")
+    stamp = now or utc_now()
+    symbols = assign_symbols(len(threads))
+    return Pattern(
+        name=name,
+        created=stamp,
+        modified=stamp,
+        full=np.full((height, width), NO_STITCH, dtype=np.int16),
+        palette=[
+            Thread(dmc=d, name=n, hex=h, symbol=s)
+            for (d, n, h), s in zip(threads, symbols, strict=True)
+        ],
+        source=Source(thumbnail=thumbnail),
+        fabric=fabric or Fabric(),
+        settings=Settings(colours=len(threads)),
+    )
