@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exception_handlers import http_exception_handler
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -18,7 +18,7 @@ from app.pages import convert as convert_pages
 from app.pages import inventory as inventory_pages
 from app.pages import patterns as pattern_pages
 from app.pages import settings as settings_pages
-from app.templating import APP_DIR, Conn, templates
+from app.templating import APP_DIR, templates
 
 
 @asynccontextmanager
@@ -65,12 +65,3 @@ class Health(BaseModel):
 @app.get("/health")
 def health() -> Health:
     return Health(status="ok", dmc_shades=len(reference()))
-
-
-@app.get("/", response_class=HTMLResponse)
-def home(request: Request, conn: Conn) -> HTMLResponse:
-    context = {
-        "patterns": db.list_patterns(conn),
-        "has_threads": bool(db.get_inventory(conn)),
-    }
-    return templates.TemplateResponse(request, "index.html", context)
