@@ -1,0 +1,15 @@
+# docker compose up -d   then open http://localhost:8000
+# docker compose pull && docker compose up -d   to update
+services:
+  crossstitched:
+    image: ghcr.io/chrisemmett/crossstitched:latest
+    restart: unless-stopped
+    ports:
+      # Only this computer can reach it. Use "8000:8000" to open it to your home network,
+      # but remember it has no login.
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - crossstitched-data:/data
+
+volumes:
+  crossstitched-data:
