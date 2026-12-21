@@ -75,10 +75,16 @@ Then open http://localhost:8000. Your patterns are kept in `instance/crossstitch
 
 ### With Docker
 
+A ready-made image is published to GitHub Container Registry on every change to `main`, for both Intel/AMD and ARM machines (Raspberry Pi, Apple Silicon, most NAS boxes):
+
 ```bash
-docker build -t crossstitched .
-docker run -d -p 8000:8000 -v crossstitched-data:/data crossstitched
+docker run -d --name crossstitched --restart unless-stopped \
+  -p 8000:8000 -v crossstitched-data:/data ghcr.io/chrisemmett/crossstitched:latest
 ```
+
+Or, with the `compose.yaml` in this repository, `docker compose up -d`. Then open http://localhost:8000. Your patterns live in the `crossstitched-data` volume and survive updates. To update, `docker compose pull && docker compose up -d`.
+
+To build the image yourself instead: `docker build -t crossstitched .`
 
 To run it on a server behind HTTPS, see [docs/deploy.md](docs/deploy.md). It has no login, so keep it private or put a password in front of it.
 
