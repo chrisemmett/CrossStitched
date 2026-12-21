@@ -9,20 +9,29 @@ and renews certificates by itself.
 
 ## 1. Run the container
 
-On the server, with Docker installed and this repository cloned:
+On the server, with Docker installed:
 
 ```bash
-docker build -t crossstitched .
 docker run -d --name crossstitched --restart unless-stopped \
-  -p 127.0.0.1:8000:8000 -v crossstitched-data:/data crossstitched
+  -p 127.0.0.1:8000:8000 -v crossstitched-data:/data ghcr.io/chrisemmett/crossstitched:latest
 ```
+
+The image is built and published by GitHub Actions (`.github/workflows/docker.yml`) on every
+change to `main`, as `latest` and `sha-<commit>`; a `v1.2.3` tag also publishes `1.2.3` and
+`1.2`. Pin one of those instead of `latest` if you want updates only when you choose.
+
+If the image is private (as it is while the repository is), log in once before pulling, with a
+GitHub [personal access token](https://github.com/settings/tokens) that has `read:packages`:
+`echo <token> | docker login ghcr.io -u <github-username> --password-stdin`. To skip that, make
+the package public under its **Package settings** on GitHub.
 
 `-p 127.0.0.1:8000:8000` keeps the app off the public internet; only Caddy talks to it.
 Your patterns, inventory and settings live in the `crossstitched-data` volume, in
 `/data/crossstitched.db`, and survive rebuilds.
 
-If Docker Hub refuses the build with "too many requests", build from another copy of the
-same official image:
+To build it yourself instead, clone this repository and run `docker build -t crossstitched .`,
+then use `crossstitched` in place of the image name above. If Docker Hub refuses the build with
+"too many requests", build from another copy of the same official image:
 
 ```bash
 docker build --build-arg PYTHON_IMAGE=public.ecr.aws/docker/library/python:3.12-slim-bookworm \
@@ -54,12 +63,13 @@ Then `sudo systemctl reload caddy`. The 30 MB limit leaves room for 25 MB photos
 ## 3. Updating
 
 ```bash
-git pull
-docker build -t crossstitched .
+docker pull ghcr.io/chrisemmett/crossstitched:latest
 docker rm -f crossstitched
 docker run -d --name crossstitched --restart unless-stopped \
-  -p 127.0.0.1:8000:8000 -v crossstitched-data:/data crossstitched
+  -p 127.0.0.1:8000:8000 -v crossstitched-data:/data ghcr.io/chrisemmett/crossstitched:latest
 ```
+
+With the repository's `compose.yaml`, it is just `docker compose pull && docker compose up -d`.
 
 The database upgrades itself on start.
 
