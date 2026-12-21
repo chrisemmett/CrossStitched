@@ -64,3 +64,9 @@ def test_overrides_survive_a_restart(tmp_path: Path, monkeypatch: pytest.MonkeyP
         first.put("/api/inventory", files={"file": ("a.csv", b"310,2\n", "text/csv")})
     with TestClient(app) as second:
         assert second.get("/api/inventory").json()["threads"][0]["hex"] == "#123456"
+
+
+def test_settings_page_links_to_the_source(client: TestClient) -> None:
+    page = client.get("/settings").text
+    assert "Made with AI, for human creativity." in page
+    assert 'href="https://github.com/chrisemmett/CrossStitched"' in page
