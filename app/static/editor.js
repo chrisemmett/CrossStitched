@@ -1154,9 +1154,13 @@
       }
       if (this.tool === "fill") {
         if (this.colour === NO_STITCH || this.cells[i] === this.colour || this.partialAt.has(i)) return false;
+        // With a selection, the fill stays inside it; a click outside it fills nothing.
+        const sel = this.selection;
+        if (sel && !sel[i]) return false;
         // Cells with partial stitches are walls, so a fill never wipes them out.
         const walls = Int16Array.from(this.cells);
         for (const j of this.partialAt.keys()) walls[j] = -3;
+        if (sel) for (let j = 0; j < sel.length; j++) if (!sel[j]) walls[j] = -3;
         this.beginStroke();
         for (const j of floodRegion(walls, this.w, this.h, i)) this.setCell(j, this.colour);
         this.endStroke();
