@@ -43,7 +43,8 @@ def test_preview_shows_changes_without_saving(client: TestClient) -> None:
     before = with_extras(client, pid)
     r = client.post(f"/patterns/{pid}/reconvert/preview", data={"colours": "2", "tidy": "0"})
     assert r.status_code == 200
-    assert "Stitches that change" in r.text and "After re-converting" in r.text
+    assert "Stitches that change" in r.text and "after re-converting" in r.text
+    assert 'id="preview-image"' in r.text and 'hx-swap-oob="true"' in r.text
     assert current(client, pid) == before
     bad = client.post(f"/patterns/{pid}/reconvert/preview", data={"colours": "99"})
     assert "notice-error" in bad.text

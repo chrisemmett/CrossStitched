@@ -50,7 +50,7 @@ app/
     stitch_json.py   .stitch.json read and write, versioning
   db.py              SQLite access
   templates/         Jinja2 pages
-  static/            editor.js, styles.css
+  static/            editor.js, stage.js (picture view and crop), styles.css
 data/
   dmc_reference.csv  dmc,name,hex for ~454 DMC shades
 tests/

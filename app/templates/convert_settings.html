@@ -1,16 +1,48 @@
 {% extends "base.html" %}
+{% block step %}2{% endblock %}
 {% block title %}Settings for {{ form.name }} · CrossStitched{% endblock %}
-{% from "_macros.html" import slider_with_number %}
+{% from "_macros.html" import slider_with_number, journey, view_toggle %}
 {% block content %}
+{{ journey(2) }}
 <h1>New pattern</h1>
-{% if not has_threads %}
-<div class="notice notice-ok" role="status">
-  <p>You haven't imported any threads, so patterns can use all {{ shade_count }} DMC colours. <a href="/inventory">Import your inventory</a> to use only the threads you own.</p>
-</div>
-{% endif %}
+<p class="actions page-head">
+  <button type="submit" form="convert-form" class="accent">Create pattern</button>
+  <a class="button secondary" href="/convert">Choose another picture</a>
+</p>
 {% if error %}<div class="notice notice-error" role="alert">{{ error }}</div>{% endif %}
-<div class="convert">
-  <form id="convert-form" class="convert-settings panel" method="post" action="/convert/{{ upload.id }}"
+<div class="studio">
+  <div class="studio-main">
+    {# One view of the picture: the original, where the crop is drawn, or the
+       preview, which sits exactly where the crop is, the rest left clear. #}
+    <figure class="stage" data-stage data-view="preview" aria-labelledby="stage-heading">
+      <div class="stage-bar">
+        <h2 id="stage-heading" class="visually-hidden">Picture</h2>
+        {{ view_toggle("Preview") }}
+        <span class="stage-note" data-show-for="original">Drag over the photo to crop it</span>
+        <button type="button" class="secondary stage-reset" data-crop-reset data-show-for="original"
+                {% if not (form.trim_left or form.trim_right or form.trim_top or form.trim_bottom) %}hidden{% endif %}>Reset crop</button>
+        <span id="preview-busy" class="busy muted">Updating…</span>
+      </div>
+      <div class="stage-canvas">
+        <div class="frame" data-frame style="--ratio: {{ upload.image.shape[1] / upload.image.shape[0] }}">
+          <img class="frame-original" src="/convert/{{ upload.id }}/photo" alt="Your photo" draggable="false">
+          <div class="frame-clear" aria-hidden="true"></div>
+          <div class="crop-shade-clip" aria-hidden="true"><div class="crop-shade" data-crop-shade
+               style="left: {{ form.trim_left }}%; top: {{ form.trim_top }}%; right: {{ form.trim_right }}%; bottom: {{ form.trim_bottom }}%"></div></div>
+          <div class="marquee" data-marquee tabindex="0" role="slider"
+               aria-label="Crop. Arrow keys move it; Shift and arrow keys resize it."
+               aria-valuetext="Whole picture"
+               style="left: {{ form.trim_left }}%; top: {{ form.trim_top }}%; right: {{ form.trim_right }}%; bottom: {{ form.trim_bottom }}%">
+            {% for h in ["n", "e", "s", "w", "nw", "ne", "se", "sw"] %}<span class="handle handle-{{ h }}" data-handle="{{ h }}" aria-hidden="true"></span>{% endfor %}
+          </div>
+          <img id="preview-image" class="frame-preview" alt="" hidden>
+        </div>
+      </div>
+    </figure>
+    <div id="preview" aria-live="polite"><p class="muted">Working out your pattern…</p></div>
+  </div>
+
+  <form id="convert-form" class="studio-aside convert-settings panel" method="post" action="/convert/{{ upload.id }}"
         hx-post="/convert/{{ upload.id }}/preview" hx-target="#preview"
         hx-trigger="load, input delay:400ms, change" hx-sync="this:queue last"
         hx-indicator="#preview-busy" hx-boost="false">
@@ -41,25 +73,15 @@
     </fieldset>
     <label class="choice"><input type="checkbox" name="dither"{% if form.dither %} checked{% endif %}> Blend colours (dithering)</label>
     <p class="muted hint">Smoother shading, but more single stitches.</p>
-    <fieldset class="field">
-      <legend>Trim the edges <span class="muted">(%)</span></legend>
-      {% for side in ["left", "right", "top", "bottom"] %}
-      {% set key = "trim_" ~ side %}
-      <div class="trim-row">
-        <label for="{{ key }}">{{ side | capitalize }}</label>
-        <input id="{{ key }}" name="{{ key }}" type="range" min="0" max="{{ limits.max_trim }}" value="{{ form[key] }}"
-               oninput="this.nextElementSibling.value = this.value">
-        <output for="{{ key }}">{{ form[key] }}</output>
-      </div>
-      {% endfor %}
-    </fieldset>
     <label class="choice"><input type="checkbox" name="keep_photo"{% if form.keep_photo %} checked{% endif %}> Keep the photo in the pattern file</label>
     <p class="muted hint">Handy for comparing later; makes the file bigger.</p>
-    <button type="submit">Create pattern</button>
+    {# The crop, set by the marquee over the photo. #}
+    {% for side in ["left", "right", "top", "bottom"] %}
+    <input type="hidden" name="trim_{{ side }}" value="{{ form['trim_' ~ side] }}" data-trim="{{ side }}">
+    {% endfor %}
+    {% if not has_threads %}
+    <p class="muted hint aside-note">No inventory yet, so any of the {{ shade_count }} DMC colours can be used. <a href="/inventory">Import your threads</a> to use only yours.</p>
+    {% endif %}
   </form>
-  <section class="convert-preview" aria-labelledby="preview-heading" aria-live="polite">
-    <h2 id="preview-heading">Preview <span id="preview-busy" class="busy muted">Updating…</span></h2>
-    <div id="preview"><p class="muted">Working out your pattern…</p></div>
-  </section>
 </div>
 {% endblock %}

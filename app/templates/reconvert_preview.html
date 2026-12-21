@@ -1,16 +1,9 @@
+{# The preview is swapped into the stage, over the pattern as it is now. #}
 {% if error %}
+<img id="preview-image" class="frame-preview stitch-image" alt="" hidden hx-swap-oob="true">
 <div class="notice notice-error" role="alert">{{ error }}</div>
 {% else %}
-<div class="preview-images">
-  <figure>
-    <img class="stitch-image" src="{{ before }}" alt="The pattern as it is now">
-    <figcaption class="muted">Now</figcaption>
-  </figure>
-  <figure>
-    <img class="stitch-image" src="{{ after }}" alt="The pattern after re-converting">
-    <figcaption class="muted">After re-converting</figcaption>
-  </figure>
-</div>
+<img id="preview-image" class="frame-preview stitch-image" hx-swap-oob="true" src="{{ after }}" alt="The pattern after re-converting">
 <dl class="facts">
   <div><dt>Stitches that change</dt><dd>{{ "{:,}".format(changed) }}</dd></div>
   <div><dt>Colours</dt><dd>{{ pattern.palette | length }}</dd></div>
@@ -19,7 +12,7 @@
 {% for w in warnings %}<div class="notice notice-warn" role="status">{{ w }}</div>{% endfor %}
 {% if full_range %}<p class="muted">Using the full DMC range, as your inventory is empty.</p>{% endif %}
 {% for n in result.notes %}<p class="muted">{{ n }}</p>{% endfor %}
-<h3>Threads</h3>
+<h2>Threads</h2>
 <ul class="swatches">
   {% for t in pattern.palette %}
   <li class="swatch-card">
