@@ -1901,16 +1901,21 @@
       on("open-similar", "click", () => this.openSimilarDialog());
       on("open-tidy", "click", () => this.openTidyDialog());
       on("open-canvas", "click", () => this.openCanvasDialog());
-      // The Pattern menu closes once something in it is chosen, or on a click elsewhere.
-      const menu = root.querySelector("[data-menu]");
-      if (menu) {
+      on("open-help", "click", () => this.root.querySelector("[data-dialog=help]").showModal());
+      // A bar menu closes once a button in it is chosen, on a click elsewhere,
+      // or when another opens. The View menu stays open while boxes are ticked.
+      const menus = [...root.querySelectorAll("[data-menu]")];
+      for (const menu of menus) {
         menu.addEventListener("click", (e) => {
           if (e.target.closest(".bar-menu-items button")) menu.open = false;
         });
-        document.addEventListener("pointerdown", (e) => {
-          if (menu.open && !menu.contains(e.target)) menu.open = false;
+        menu.addEventListener("toggle", () => {
+          if (menu.open) for (const other of menus) if (other !== menu) other.open = false;
         });
       }
+      document.addEventListener("pointerdown", (e) => {
+        for (const menu of menus) if (menu.open && !menu.contains(e.target)) menu.open = false;
+      });
       this.canvas.addEventListener("dblclick", () => {
         if (this.line) this.finishLine();
       });
@@ -2706,6 +2711,7 @@
       else if (key === "+" || key === "=") this.zoomBy(ZOOM_STEP);
       else if (key === "-" || key === "_") this.zoomBy(1 / ZOOM_STEP);
       else if (key === "0") this.fit();
+      else if (e.key === "?") this.root.querySelector("[data-dialog=help]").showModal();
       else if (key === "g") {
         const box = this.root.querySelector("[data-control=grid]");
         box.checked = !box.checked;

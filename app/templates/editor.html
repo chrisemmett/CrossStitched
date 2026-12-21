@@ -27,6 +27,51 @@
     <span class="editor-links">{% if has_picture %}<a href="/patterns/{{ id }}/reconvert">Re-convert…</a> {% endif %}<a href="/patterns/{{ id }}">Back to pattern</a></span>
   </div>
 
+  <div class="editor-bar">
+    <div class="bar-group">
+      <button type="button" class="icon-button" data-control="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>{{ icon("M9 14L4 9l5-5M4 9h11a5 5 0 010 10h-3") }}</button>
+      <button type="button" class="icon-button" data-control="redo" title="Redo (Shift+Ctrl+Z)" aria-label="Redo" disabled>{{ icon("M15 14l5-5-5-5M20 9H9a5 5 0 000 10h3") }}</button>
+      <button type="button" class="secondary" data-control="save" title="Save (Ctrl+S)" disabled>Save</button>
+      <span class="muted save-status" data-save-status role="status">Loading…</span>
+    </div>
+    <div class="bar-group">
+      {% if has_picture %}
+      <button type="button" class="secondary" data-control="compare" title="Hold to see the photo (hold C)" aria-label="Hold to compare"><span class="compare-long">Hold to compare</span><span class="compare-short" aria-hidden="true">Compare</span></button>
+      {% endif %}
+      <details class="bar-menu" data-menu>
+        <summary>View</summary>
+        <div class="bar-menu-items view-menu">
+          <label class="bar-label">Show
+            <select data-control="mode">
+              <option value="colour">Colour</option>
+              <option value="both">Colour and symbols</option>
+              <option value="symbols">Symbols only</option>
+            </select>
+          </label>
+          <label class="choice" title="Gridlines (G)"><input type="checkbox" data-control="grid" checked> Gridlines</label>
+          <label class="choice"><input type="checkbox" data-control="centre" checked> Centre lines</label>
+          {% if has_picture %}
+          <label class="choice"><input type="checkbox" data-control="overlay"> Photo on top</label>
+          {% endif %}
+        </div>
+      </details>
+      <div class="zoom" role="group" aria-label="Zoom">
+        <button type="button" data-control="zoom-out" aria-label="Zoom out" title="Zoom out (−)">−</button>
+        <output data-control="zoom-level" aria-live="polite">100%</output>
+        <button type="button" data-control="zoom-in" aria-label="Zoom in" title="Zoom in (+)">+</button>
+        <button type="button" data-control="fit" title="Fit to screen (0)">Fit</button>
+      </div>
+      <details class="bar-menu" data-menu>
+        <summary>Pattern</summary>
+        <div class="bar-menu-items">
+          <button type="button" class="secondary" data-control="open-tidy">Tidy stray stitches…</button>
+          <button type="button" class="secondary" data-control="open-canvas">Canvas size…</button>
+        </div>
+      </details>
+      <button type="button" class="icon-button help-button" data-control="open-help" title="Help (?)" aria-label="Help" aria-haspopup="dialog">?</button>
+    </div>
+  </div>
+
   <div class="editor-tools" role="toolbar" aria-label="Tools" aria-orientation="vertical">
     {% for id_, label, key in [("paint", "Paint", "P"), ("erase", "Erase", "E"), ("fill", "Fill", "F"), ("picker", "Picker", "I"), ("select", "Select", "S"), ("wand", "Wand", "W"), ("shape", "Shapes", "U"), ("half", "Half", "H"), ("quarter", "Quarter", "Q"), ("three", "¾ stitch", "T"), ("back", "Backstitch", "B"), ("knot", "Knot", "K"), ("done", "Stitched", "D")] %}
     <button type="button" class="tool" data-tool="{{ id_ }}" aria-pressed="{{ 'true' if id_ == 'paint' else 'false' }}"
@@ -41,42 +86,6 @@
   </div>
 
   <section class="editor-main" aria-label="Pattern">
-    <div class="editor-bar">
-      <div class="bar-group">
-        <button type="button" class="icon-button" data-control="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>{{ icon("M9 14L4 9l5-5M4 9h11a5 5 0 010 10h-3") }}</button>
-        <button type="button" class="icon-button" data-control="redo" title="Redo (Shift+Ctrl+Z)" aria-label="Redo" disabled>{{ icon("M15 14l5-5-5-5M20 9H9a5 5 0 000 10h3") }}</button>
-        <button type="button" class="secondary" data-control="save" title="Save (Ctrl+S)" disabled>Save</button>
-        <span class="muted save-status" data-save-status role="status">Loading…</span>
-      </div>
-      <div class="bar-group">
-        <label class="bar-label">Show
-          <select data-control="mode">
-            <option value="colour">Colour</option>
-            <option value="both">Colour and symbols</option>
-            <option value="symbols">Symbols only</option>
-          </select>
-        </label>
-        <label class="choice"><input type="checkbox" data-control="grid" checked> Gridlines</label>
-        <label class="choice"><input type="checkbox" data-control="centre" checked> Centre</label>
-        {% if has_picture %}
-        <label class="choice"><input type="checkbox" data-control="overlay"> Photo on top</label>
-        <button type="button" class="secondary" data-control="compare" title="Hold to see the photo (hold C)">Hold to compare</button>
-        {% endif %}
-        <div class="zoom" role="group" aria-label="Zoom">
-          <button type="button" data-control="zoom-out" aria-label="Zoom out" title="Zoom out (−)">−</button>
-          <output data-control="zoom-level" aria-live="polite">100%</output>
-          <button type="button" data-control="zoom-in" aria-label="Zoom in" title="Zoom in (+)">+</button>
-          <button type="button" data-control="fit" title="Fit to screen (0)">Fit</button>
-        </div>
-        <details class="bar-menu" data-menu>
-          <summary>Pattern</summary>
-          <div class="bar-menu-items">
-            <button type="button" class="secondary" data-control="open-tidy">Tidy stray stitches…</button>
-            <button type="button" class="secondary" data-control="open-canvas">Canvas size…</button>
-          </div>
-        </details>
-      </div>
-    </div>
     <div class="tool-options" data-for="paint erase shape half quarter three back knot wand done" hidden>
       <span data-for="shape" class="option-group" role="group" aria-label="Shape">
         <button type="button" class="secondary" data-shape="line" aria-pressed="true" title="Line">Line</button>
@@ -131,8 +140,6 @@
     <div class="editor-stage">
       <canvas tabindex="0" role="img" aria-label="Pattern, {{ pattern.width }} by {{ pattern.height }} stitches"></canvas>
     </div>
-    <p class="editor-help muted for-touch">Two fingers to move around, pinch to zoom. With Select, drag to select and drag a selection to move it. Erase removes every kind of stitch under it. Press and hold a thread for more options.</p>
-    <p class="editor-help muted for-pointer">Space and drag, or two fingers, to move around. Ctrl and scroll, or pinch, to zoom. With Select (S), drag to select, Shift and drag to add, drag a selection to move it; R rotates it. Alt and click picks up a colour with any tool. Erase removes every kind of stitch under it. Without a mouse: click or Tab to the pattern, move with the arrow keys (Shift for 10) and press Enter to use the tool.</p>
   </section>
 
   <aside class="editor-threads" aria-labelledby="threads-heading">
@@ -205,6 +212,27 @@
       <div class="dialog-footer"><button type="submit" class="secondary">Close</button></div>
     </form>
   </dialog>
+  <dialog class="editor-dialog help-dialog" data-dialog="help" aria-labelledby="help-dialog-title">
+    <form method="dialog">
+      <h2 id="help-dialog-title">Using the editor</h2>
+      <ul class="for-touch">
+        <li>Two fingers to move around, pinch to zoom.</li>
+        <li>With Select, drag to select and drag a selection to move it.</li>
+        <li>Erase removes every kind of stitch under it.</li>
+        <li>Press and hold a thread for more options.</li>
+      </ul>
+      <ul class="for-pointer">
+        <li>Space and drag, or two fingers, to move around. Ctrl and scroll, or pinch, to zoom.</li>
+        <li>With Select (S), drag to select, Shift and drag to add, drag a selection to move it; R rotates it.</li>
+        <li>Alt and click picks up a colour with any tool.</li>
+        <li>Erase removes every kind of stitch under it.</li>
+        <li>Without a mouse: click or Tab to the pattern, move with the arrow keys (Shift for 10) and press Enter to use the tool.</li>
+        <li>Press ? to open this help again.</li>
+      </ul>
+      <div class="dialog-footer"><button type="submit" class="secondary">Close</button></div>
+    </form>
+  </dialog>
+
   <dialog class="editor-dialog" data-dialog="tidy" aria-labelledby="tidy-dialog-title">
     <form method="dialog">
       <h2 id="tidy-dialog-title">Tidy stray stitches</h2>
