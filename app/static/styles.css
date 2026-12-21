@@ -2911,6 +2911,22 @@ input[type="search"]::-webkit-search-cancel-button {
     padding-inline: 0.65rem;
   }
 
+  /* Menus open below the whole bar, so an open one never covers another
+     button: tapping Pattern while View is open closes View and opens Pattern. */
+  .editor-bar {
+    position: relative;
+    z-index: 5;
+  }
+
+  .editor-bar .bar-menu {
+    position: static;
+  }
+
+  .editor-bar .bar-menu-items {
+    top: calc(100% + 0.35rem);
+    right: 0.35rem;
+  }
+
   /* A line of its own under the buttons, small, so they get two rows at most. */
   .save-status {
     order: 1;
