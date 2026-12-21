@@ -10,10 +10,16 @@ negative because |RT| <= 2, and SL never exceeds SL_MAX. So once a colour has a
 candidate at distance d, no thread whose lightness differs by more than
 d * SL_MAX can beat it, and only a narrow band of threads sorted by lightness
 needs the full formula.
+
+Large jobs are split into chunks matched on several threads at once. NumPy
+releases the GIL for the heavy array work, so this scales with CPU cores, and
+the result is the same as matching the chunks one after another.
 """
 
 import math
+import os
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 from numpy.typing import NDArray
@@ -23,6 +29,8 @@ from skimage.color import deltaE_ciede2000, rgb2lab
 SL_MAX = 1 + 0.015 * 2500 / math.sqrt(2520)
 _SHORTLIST = 4
 _CHUNK = 8192
+_WORKERS = max(1, min(4, os.cpu_count() or 1))
+_pool: ThreadPoolExecutor | None = None
 
 Lab = NDArray[np.float64]
 
@@ -75,10 +83,26 @@ def nearest(colours: Lab, palette: Lab) -> NDArray[np.intp]:
     sorted_pal = palette[order]
     sorted_l = sorted_pal[:, 0]
     pal_sq = (sorted_pal**2).sum(axis=1)
-    for start in range(0, len(colours), _CHUNK):
-        block = colours[start : start + _CHUNK]
-        out[start : start + len(block)] = order[_nearest_block(block, sorted_pal, sorted_l, pal_sq)]
+    starts = range(0, len(colours), _CHUNK)
+
+    def match(start: int) -> NDArray[np.intp]:
+        return _nearest_block(colours[start : start + _CHUNK], sorted_pal, sorted_l, pal_sq)
+
+    if len(starts) > 1 and _WORKERS > 1:
+        results = list(_executor().map(match, starts))
+    else:
+        results = [match(start) for start in starts]
+    for start, best in zip(starts, results, strict=True):
+        out[start : start + len(best)] = order[best]
     return out
+
+
+def _executor() -> ThreadPoolExecutor:
+    """One shared pool for matching, created on first use."""
+    global _pool
+    if _pool is None:
+        _pool = ThreadPoolExecutor(max_workers=_WORKERS, thread_name_prefix="match")
+    return _pool
 
 
 def _nearest_block(
