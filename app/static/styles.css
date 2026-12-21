@@ -1562,6 +1562,374 @@ fieldset.field {
   border: 1px solid var(--line);
 }
 
+/* Studio: the shared layout of the new pattern and pattern pages. The
+   picture stage sits in the same place, at the same size, on both, with the
+   settings or print options beside it, so the preview turns into the pattern
+   without moving. */
+
+.studio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 21rem;
+  grid-template-areas: "main aside";
+  gap: 1.5rem;
+  align-items: start;
+  margin-top: 0.5rem;
+}
+
+.studio-main {
+  grid-area: main;
+  min-width: 0;
+}
+
+.studio-aside,
+.studio-aside.panel {
+  grid-area: aside;
+  margin: 0;
+  position: sticky;
+  top: calc(var(--header-h) + var(--header-gap) * 2);
+}
+
+.studio-aside input:not([type="checkbox"], [type="radio"], [type="hidden"]),
+.studio-aside select {
+  width: 100%;
+}
+
+.studio-aside .range-row input[type="number"] {
+  width: 4.75rem;
+  flex: none;
+  min-height: 2.4rem;
+  padding: 0 0.5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-main > .facts {
+  margin-top: 1.25rem;
+}
+
+.studio-main h2 {
+  margin-top: 1.75rem;
+}
+
+.aside-note {
+  margin: 1rem 0 0;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+}
+
+@media (width < 56rem) {
+  .studio {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "main" "aside";
+  }
+
+  .studio-aside {
+    position: static;
+  }
+}
+
+/* Both pages open with a kicker (steps or an eyebrow) of the same height,
+   then the title, then one row of actions, so the stage lines up. */
+main > .journey:first-child,
+main > .eyebrow:first-child {
+  height: 2.75rem;
+  margin: 0 0 1rem;
+}
+
+main > .eyebrow:first-child {
+  display: flex;
+  width: fit-content;
+}
+
+/* The stage */
+
+.stage {
+  --stage-h: clamp(17rem, 52dvh, 32rem);
+
+  margin: 0;
+  padding: 0.6rem;
+  border-radius: var(--radius-lg);
+  background: var(--glass);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shine), var(--shadow);
+  view-transition-name: stage;
+}
+
+.stage-bar {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+  min-height: 2.6rem;
+  padding: 0 0.2rem 0.6rem;
+}
+
+/* Out of the flow, so the picture never shifts while the preview updates. */
+.stage-bar .busy {
+  position: absolute;
+  right: 0.4rem;
+  top: calc(50% - 0.3rem);
+  translate: 0 -50%;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  background: var(--glass-strong);
+}
+
+.stage-note {
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.stage-bar .stage-note + .stage-note {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.stage-reset {
+  min-height: 2.2rem;
+  padding: 0 0.9rem;
+  font-size: 0.85rem;
+}
+
+/* Bits that only make sense while the original is showing. */
+.stage[data-view="preview"] [data-show-for="original"] {
+  display: none;
+}
+
+.view-toggle {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgb(104 64 34 / 9%);
+  box-shadow: inset 0 1px 2px rgb(58 30 12 / 10%);
+}
+
+.view-toggle button {
+  min-height: 2.2rem;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  box-shadow: none;
+  font-size: 0.88rem;
+}
+
+.view-toggle button:hover {
+  filter: none;
+  color: var(--ink);
+  background: rgb(255 255 255 / 40%);
+  box-shadow: none;
+}
+
+.view-toggle button[aria-pressed="true"] {
+  background: #fffaf4;
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgb(58 30 12 / 18%), inset 0 1px 0 #fff;
+}
+
+.stage-canvas {
+  display: grid;
+  place-items: center;
+  height: var(--stage-h);
+  border-radius: calc(var(--radius-lg) - 6px);
+  background:
+    linear-gradient(rgb(110 70 30 / 7%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(110 70 30 / 7%) 1px, transparent 1px),
+    rgb(250 240 226 / 70%);
+  background-size: 12px 12px;
+  box-shadow: inset 0 1px 4px rgb(58 30 12 / 10%);
+  overflow: hidden;
+}
+
+/* The picture's own box, at its own shape, as big as the stage allows.
+   Everything inside is placed in percent of it, so the original, the crop
+   and the preview all line up. */
+.frame {
+  position: relative;
+  width: min(100% - 2rem, (var(--stage-h) - 2rem) * var(--ratio, 1));
+  aspect-ratio: var(--ratio, 1);
+  user-select: none;
+}
+
+/* Only while cropping does a finger on the photo draw rather than scroll. */
+.stage[data-view="original"] .frame:has(.marquee) {
+  touch-action: none;
+}
+
+.frame > img {
+  position: absolute;
+  display: block;
+  transition: opacity 0.35s var(--ease), transform 0.35s var(--ease-journey);
+}
+
+.frame-original {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  box-shadow: 0 6px 24px rgb(58 30 12 / 24%);
+}
+
+.frame-preview {
+  image-rendering: pixelated;
+  box-shadow: 0 6px 24px rgb(58 30 12 / 26%);
+  view-transition-name: stitched;
+}
+
+.frame > .frame-preview.stitch-image {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 4px;
+}
+
+/* Cropped away, in the preview: a clear checkerboard where the photo was. */
+.frame-clear {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  outline: 1px dashed rgb(104 64 34 / 35%);
+  background:
+    repeating-conic-gradient(rgb(104 64 34 / 9%) 0 25%, transparent 0 50%) 0 0 / 16px 16px,
+    rgb(255 252 247 / 55%);
+  transition: opacity 0.35s var(--ease);
+}
+
+.stage[data-view="original"] .frame-preview,
+.stage[data-view="original"] .frame-clear,
+.stage[data-view="preview"] .frame-original {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stage[data-view="preview"] .marquee {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* The rest of the photo dims outside the crop, clipped to the photo. */
+.crop-shade-clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 4px;
+  pointer-events: none;
+  transition: opacity 0.25s var(--ease);
+}
+
+.crop-shade {
+  position: absolute;
+  box-shadow: 0 0 0 100vmax rgb(42 24 14 / 52%);
+}
+
+.crop-shade.is-whole {
+  box-shadow: none;
+}
+
+.stage[data-view="preview"] .crop-shade-clip {
+  opacity: 0;
+}
+
+/* The marquee: marching ants on the edge, handles to resize. */
+.marquee {
+  position: absolute;
+  min-width: 0;
+  cursor: move;
+  outline: none;
+  background:
+    linear-gradient(90deg, #fff 50%, transparent 0) 0 0 / 12px 1.5px repeat-x,
+    linear-gradient(90deg, #fff 50%, transparent 0) 0 100% / 12px 1.5px repeat-x,
+    linear-gradient(#fff 50%, transparent 0) 0 0 / 1.5px 12px repeat-y,
+    linear-gradient(#fff 50%, transparent 0) 100% 0 / 1.5px 12px repeat-y;
+  animation: ants 0.9s linear infinite;
+  transition: opacity 0.25s var(--ease), visibility 0.25s;
+}
+
+@keyframes ants {
+  to {
+    background-position: 12px 0, -12px 100%, 0 -12px, 100% 12px;
+  }
+}
+
+/* Two thirds lines while you work, as a framing guide. */
+.marquee::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, transparent calc(100% / 3 - 0.5px), rgb(255 255 255 / 45%) 0, rgb(255 255 255 / 45%) calc(100% / 3 + 0.5px), transparent 0, transparent calc(200% / 3 - 0.5px), rgb(255 255 255 / 45%) 0, rgb(255 255 255 / 45%) calc(200% / 3 + 0.5px), transparent 0),
+    linear-gradient(transparent calc(100% / 3 - 0.5px), rgb(255 255 255 / 45%) 0, rgb(255 255 255 / 45%) calc(100% / 3 + 0.5px), transparent 0, transparent calc(200% / 3 - 0.5px), rgb(255 255 255 / 45%) 0, rgb(255 255 255 / 45%) calc(200% / 3 + 0.5px), transparent 0);
+  opacity: 0;
+  transition: opacity 0.2s var(--ease);
+}
+
+.stage.is-cropping .marquee::before {
+  opacity: 1;
+}
+
+/* No crop yet: the whole photo invites a drag. */
+.marquee.is-whole {
+  cursor: crosshair;
+}
+
+.marquee:focus-visible {
+  outline: 2px solid var(--ochre);
+  outline-offset: 2px;
+}
+
+.handle {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  margin: -8px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--accent);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 35%);
+}
+
+.handle-n,
+.handle-s {
+  left: 50%;
+  cursor: ns-resize;
+}
+
+.handle-e,
+.handle-w {
+  top: 50%;
+  cursor: ew-resize;
+}
+
+.handle-n { top: 0; }
+.handle-s { top: 100%; }
+.handle-w { left: 0; }
+.handle-e { left: 100%; }
+.handle-nw { left: 0; top: 0; cursor: nwse-resize; }
+.handle-ne { left: 100%; top: 0; cursor: nesw-resize; }
+.handle-se { left: 100%; top: 100%; cursor: nwse-resize; }
+.handle-sw { left: 0; top: 100%; cursor: nesw-resize; }
+
+/* Easier to catch with a finger. */
+@media (pointer: coarse) {
+  .handle {
+    width: 26px;
+    height: 26px;
+    margin: -13px;
+  }
+}
+
+#preview-image[hidden] {
+  display: none;
+}
+
+.stage:has(.busy.htmx-request) .frame-preview {
+  opacity: 0.6;
+}
+
 /* Pattern page */
 
 .pattern-figure {

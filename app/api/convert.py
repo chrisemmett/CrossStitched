@@ -10,7 +10,7 @@ from pathlib import PurePath
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from app import db, store
 from app.api.inventory import shades
@@ -43,7 +43,7 @@ MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 WORKING_SIZE = IMAGE_MAX  # photos are shrunk to this on arrival: plenty for a 400-stitch grid
 UPLOAD_LIFETIME = timedelta(days=1)
 FABRIC_COUNTS = (11, 14, 16, 18)
-MAX_TRIM = 45  # percent from each edge
+MAX_TRIM = 95  # percent: at least 5% of the picture is kept each way
 
 
 class ConvertForm(BaseModel):
@@ -55,11 +55,24 @@ class ConvertForm(BaseModel):
     tidy: int = Field(0, ge=0, le=2)
     dither: bool = False
     fabric_count: int = 14
-    trim_left: int = Field(0, ge=0, le=MAX_TRIM)
-    trim_right: int = Field(0, ge=0, le=MAX_TRIM)
-    trim_top: int = Field(0, ge=0, le=MAX_TRIM)
-    trim_bottom: int = Field(0, ge=0, le=MAX_TRIM)
+    # The crop, as percent of the picture taken off each edge. Fractions are
+    # fine: the crop is drawn by dragging a marquee over the photo.
+    trim_left: float = Field(0, ge=0, le=MAX_TRIM)
+    trim_right: float = Field(0, ge=0, le=MAX_TRIM)
+    trim_top: float = Field(0, ge=0, le=MAX_TRIM)
+    trim_bottom: float = Field(0, ge=0, le=MAX_TRIM)
     keep_photo: bool = False
+
+    @model_validator(mode="after")
+    def _crop_keeps_something(self) -> "ConvertForm":
+        if (
+            self.trim_left + self.trim_right > MAX_TRIM
+            or self.trim_top + self.trim_bottom > MAX_TRIM
+        ):
+            raise ValueError(
+                f"The crop must keep at least {100 - MAX_TRIM}% of the picture each way."
+            )
+        return self
 
     def settings(self, image_width: int, image_height: int) -> ConvertSettings:
         if self.fabric_count not in FABRIC_COUNTS:
@@ -94,6 +107,9 @@ def form_errors(error: ValidationError) -> str:
     lines = []
     for e in error.errors():
         field = str(e["loc"][-1]) if e["loc"] else ""
+        if not field:  # a rule across fields, such as the crop: its message stands alone
+            lines.append(e["msg"].removeprefix("Value error, "))
+            continue
         label = labels.get(field, field.replace("_", " ").capitalize())
         lines.append(f"{label}: {e['msg'].removeprefix('Input should be ').lower()}")
     return "; ".join(lines)
@@ -291,10 +307,10 @@ async def api_convert(
     tidy: Annotated[int, Form()] = 0,
     dither: Annotated[bool, Form()] = False,
     fabric_count: Annotated[int, Form()] = 14,
-    trim_left: Annotated[int, Form()] = 0,
-    trim_right: Annotated[int, Form()] = 0,
-    trim_top: Annotated[int, Form()] = 0,
-    trim_bottom: Annotated[int, Form()] = 0,
+    trim_left: Annotated[float, Form()] = 0,
+    trim_right: Annotated[float, Form()] = 0,
+    trim_top: Annotated[float, Form()] = 0,
+    trim_bottom: Annotated[float, Form()] = 0,
     keep_photo: Annotated[bool, Form()] = False,
 ) -> ConvertResponse:
     """Image and settings in, a new saved pattern out (as .stitch.json content)."""
