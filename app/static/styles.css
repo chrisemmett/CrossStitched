@@ -2985,3 +2985,10 @@ body:has(.editor-page) :is(.site-header, .editor-page *) {
 .dialog-footer {
   gap: 0.5rem;
 }
+
+/* Settings: a quiet credit line at the foot of the page. */
+.made-with {
+  margin-top: 2.5rem;
+  text-align: center;
+  font-size: 0.9rem;
+}
