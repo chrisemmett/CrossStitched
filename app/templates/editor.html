@@ -71,7 +71,8 @@
         <button type="button" class="secondary" data-half-dir="\" aria-pressed="false" title="Top left to bottom right">Half \</button>
       </span>
       <span data-for="quarter three" class="muted">Click in the corner the short leg goes to.</span>
-      <span data-for="back" class="muted">Click point to point. Click the last point again, double-click or press Enter to finish.</span>
+      <span data-for="back" class="muted"><span class="for-pointer">Click point to point. Click the last point again, double-click or press Enter to finish.</span><span class="for-touch">Tap point to point, then Finish line.</span></span>
+      <button type="button" data-for="back" class="secondary" data-control="finish-line" disabled>Finish line</button>
       <label data-for="knot" class="bar-label">Wraps
         <select data-control="wraps"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select>
       </label>
@@ -98,13 +99,14 @@
     <div class="editor-stage">
       <canvas tabindex="0" role="img" aria-label="Pattern, {{ pattern.width }} by {{ pattern.height }} stitches"></canvas>
     </div>
-    <p class="editor-help muted">Space and drag, or two fingers, to move around. Ctrl and scroll, or pinch, to zoom. With Select (S), drag to select, Shift and drag to add, drag a selection to move it. Erase removes every kind of stitch under it. Without a mouse: click or Tab to the pattern, move with the arrow keys (Shift for 10) and press Enter to use the tool.</p>
+    <p class="editor-help muted for-touch">Two fingers to move around, pinch to zoom. With Select, drag to select and drag a selection to move it. Erase removes every kind of stitch under it. Press and hold a thread for more options.</p>
+    <p class="editor-help muted for-pointer">Space and drag, or two fingers, to move around. Ctrl and scroll, or pinch, to zoom. With Select (S), drag to select, Shift and drag to add, drag a selection to move it. Erase removes every kind of stitch under it. Without a mouse: click or Tab to the pattern, move with the arrow keys (Shift for 10) and press Enter to use the tool.</p>
   </section>
 
   <aside class="editor-threads" aria-labelledby="threads-heading">
     <h2 id="threads-heading">Threads <span class="muted thread-tally" data-stat="threads"></span></h2>
     <p class="muted current">Painting with: <strong data-control="current">None</strong></p>
-    <p class="muted hint">Right-click a thread, or use its ⋯ button, to highlight, replace or remove it.</p>
+    <p class="muted hint"><span class="for-pointer">Right-click a thread</span><span class="for-touch">Press and hold a thread</span>, or use its ⋯ button, to highlight, replace or remove it.</p>
     <ul class="thread-list" data-thread-list></ul>
     <button type="button" class="add-thread" data-control="add-thread">+ Add thread</button>
     <details class="strands-panel">
@@ -123,7 +125,7 @@
           <span class="thread-name"><strong data-dmc></strong> <span class="muted" data-name></span><span class="flag" data-flag hidden>Not in your inventory</span></span>
           <span class="thread-count" data-count></span>
         </button>
-        <button type="button" class="thread-menu" aria-haspopup="dialog">⋯</button>
+        <button type="button" class="thread-menu" aria-haspopup="dialog" aria-label="Thread options">⋯</button>
       </li>
     </template>
   </aside>

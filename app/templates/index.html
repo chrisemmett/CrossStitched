@@ -1,8 +1,12 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Your patterns</h1>
-<p>Turn a photo into a cross stitch chart using DMC threads.</p>
-<p class="button-row"><a class="button" href="/convert">New pattern from a photo</a> <a class="button secondary" href="/new/blank">Start from a blank canvas</a></p>
+<div class="page-head home-head">
+  <div>
+    <h1>Your patterns</h1>
+    <p class="lead">Turn a photo into a cross stitch chart using DMC threads.</p>
+  </div>
+  <p class="button-row"><a class="button" href="/convert">New pattern from a photo</a> <a class="button secondary" href="/new/blank">Start from a blank canvas</a></p>
+</div>
 {% if not has_threads %}
 <p class="muted">No threads imported yet, so new patterns use the full DMC range. <a href="/inventory">Import your inventory</a> to use only the threads you own.</p>
 {% endif %}
@@ -60,6 +64,10 @@
   {% endfor %}
 </ul>
 {% else %}
-<p class="muted">No patterns yet.</p>
+<div class="empty-state">
+  <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 7l4 4M11 7l-4 4M13 13l4 4M17 13l-4 4"/></svg>
+  <h2>No patterns yet</h2>
+  <p class="muted">Start from a photo and you'll have a chart to edit in a minute, or draw your own on a blank canvas.</p>
+</div>
 {% endif %}
 {% endblock %}

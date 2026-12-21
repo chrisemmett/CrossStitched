@@ -668,18 +668,26 @@
       if (!line) {
         if (!this.usable(this.colour)) return;
         this.line = { t: this.colour, points: [[p.x, p.y]] };
-        this.say("Click the next point. Click the last point again, or press Enter, to finish.");
+        this.say("Click or tap the next point. Tap the last point again, or press Enter or Finish line, to finish.");
       } else {
         const [lx, ly] = line.points[line.points.length - 1];
         if (lx === p.x && ly === p.y) this.finishLine();
         else line.points.push([p.x, p.y]);
       }
+      this.updateFinishButton();
       this.requestRender();
+    }
+
+    /** The Finish line button, for touch screens with no Enter key or reliable double-tap. */
+    updateFinishButton() {
+      const b = this.root.querySelector("[data-control=finish-line]");
+      if (b) b.disabled = !this.line;
     }
 
     finishLine() {
       const line = this.line;
       this.line = null;
+      this.updateFinishButton();
       this.say("");
       if (line && line.points.length > 1) {
         this.beginStroke();
@@ -1457,6 +1465,7 @@
       root.querySelectorAll("[data-strands]").forEach((el) =>
         el.addEventListener("change", () => this.setStrands(el.dataset.strands, Number(el.value))),
       );
+      on("finish-line", "click", () => this.finishLine());
       this.canvas.addEventListener("dblclick", () => {
         if (this.line) this.finishLine();
       });
