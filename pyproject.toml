@@ -3,6 +3,8 @@ name = "crossstitched"
 version = "0.1.0"
 description = "Turn a photo into a cross stitch chart using only the DMC threads you own."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.115",

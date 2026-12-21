@@ -66,4 +66,4 @@ The spec's open questions, answered by the owner on 20 December 2026:
 
 ## Working on an epic
 
-Break an epic into small issues or PRs as work starts; tick its checklist as they merge. Every bug fix in `core/` or `export/` gets a test (see CLAUDE.md).
+Break an epic into small issues or PRs as work starts; tick its checklist as they merge. Every bug fix in `core/` or `export/` gets a test.

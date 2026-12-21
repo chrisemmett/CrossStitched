@@ -12,6 +12,7 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
+COPY LICENSE ./LICENSE
 COPY app ./app
 COPY data ./data
 COPY docs/stitch.schema.json ./docs/stitch.schema.json

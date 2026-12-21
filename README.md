@@ -44,7 +44,7 @@ Then *Create pattern*. The pattern's page has the same *Original* and *Pattern* 
 
 **Printing.** On a pattern's page, choose the paper, colour or black and white, and the square size, then *Download PDF chart*. The key says how many skeins of each thread to buy, and warns if you hold fewer than a pattern needs. Your name and a copyright line can go on every page: set defaults in *Settings*, or per pattern.
 
-**Keeping a copy.** *Download .stitch.json* saves the whole design. Open it again from the home page. The format is described in [CLAUDE.md](CLAUDE.md#the-stitchjson-format) and checked against [docs/stitch.schema.json](docs/stitch.schema.json).
+**Keeping a copy.** *Download .stitch.json* saves the whole design. Open it again from the home page. The format is defined by [docs/stitch.schema.json](docs/stitch.schema.json).
 
 ## Inventory format
 
@@ -95,7 +95,7 @@ uv run pytest                              # run the tests
 uv run ruff check . && uv run ruff format . # lint and format
 ```
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for the plan, and [CLAUDE.md](CLAUDE.md) for the architecture, the colour-matching rules and the `.stitch.json` format.
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the plan.
 
 ## Built with
 
@@ -108,3 +108,7 @@ DMC thread colours come from the MIT-licensed [sharlagelfand/dmc](https://github
 The display typeface is [Fraunces](https://github.com/undercasetype/Fraunces), under the SIL Open Font License (see `app/static/fonts/OFL-Fraunces.txt`).
 
 DMC is a trademark of DMC. This project is not affiliated with DMC.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). The bundled fonts, DMC colour table and htmx keep their own licences, which sit alongside them.
