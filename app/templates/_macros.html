@@ -10,3 +10,23 @@
                onkeydown="if (event.key === 'Enter') { event.preventDefault(); this.blur() }">
       </div>
 {% endmacro %}
+
+
+{# Where the stitcher is on the way from a picture to a chart. #}
+{% macro journey(current, first="Picture") %}
+<ol class="journey" aria-label="Steps">
+  {% for label in [first, "Settings", "Edit"] %}
+  <li{% if loop.index == current %} aria-current="step"{% elif loop.index < current %} class="done"{% endif %}><span class="step-num" aria-hidden="true">{{ loop.index }}</span>{{ label }}</li>
+  {% endfor %}
+</ol>
+{% endmacro %}
+
+{# The switch at the top of a stage: the original picture or the stitched one. #}
+{# `now`, if given, labels a third view between them: the pattern as it is before a change. #}
+{% macro view_toggle(stitched_label, now=None) %}
+<div class="view-toggle" role="group" aria-label="Show">
+  <button type="button" data-view-button="original" aria-pressed="false">Original</button>
+  {% if now %}<button type="button" data-view-button="now" aria-pressed="false">{{ now }}</button>{% endif %}
+  <button type="button" data-view-button="preview" aria-pressed="true">{{ stitched_label }}</button>
+</div>
+{% endmacro %}

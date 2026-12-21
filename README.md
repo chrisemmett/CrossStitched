@@ -98,4 +98,6 @@ FastAPI, Jinja2 and HTMX for the web app; Pillow, NumPy and scikit-image for ima
 
 DMC thread colours come from the MIT-licensed [sharlagelfand/dmc](https://github.com/sharlagelfand/dmc) dataset. DMC does not publish official colour values, so on-screen colours are close approximations of the real threads.
 
+The display typeface is [Fraunces](https://github.com/undercasetype/Fraunces), under the SIL Open Font License (see `app/static/fonts/OFL-Fraunces.txt`).
+
 DMC is a trademark of DMC. This project is not affiliated with DMC.
