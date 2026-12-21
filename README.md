@@ -21,13 +21,14 @@ Turn any photo into a cross stitch chart that uses only the DMC threads you alre
 
 **Your threads.** Go to *Inventory* and import a CSV like the one below. Numbers the app doesn't know are listed and skipped. If a colour on screen doesn't match your real thread, open *Settings* and change that shade's colour; every pattern then uses yours. DMC publishes no official colour values, so the built-in ones are close approximations.
 
-**A new pattern from a photo.** Choose *New pattern*, pick a photo, then set:
+**A new pattern from a photo.** Choose *New pattern* and pick a photo. The picture shows the pattern as it will be stitched; switch to *Original* to see the photo, and drag over it to crop (drag the handles to adjust, or *Reset crop*). On the right, set:
 
-- *Grid width*: stitches across. The height follows the photo's shape. The finished size is shown for your fabric count.
+- *Grid width*: stitches across. The height follows the shape of the photo, or of your crop. The finished size is shown for your fabric count.
 - *Colours*: how many threads to use, at most 60 so the chart symbols stay distinct in black and white.
 - *Tidy stray stitches*: removes lone stitches that are slow to stitch and hard to see.
 - *Blend colours*: dithering, for smoother shading at the cost of more single stitches.
-- *Trim the edges*: crop the photo.
+
+Then *Create pattern*. The pattern's page has the same *Original* and *Pattern* switch, to compare the two.
 
 **A blank canvas.** Choose *Start from a blank canvas*, give the size in stitches and a few starting threads (DMC numbers, such as `310, blanc, 321`). Add more threads in the editor whenever you like.
 
