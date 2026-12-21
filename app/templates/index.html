@@ -2,10 +2,11 @@
 {% block content %}
 <div class="page-head home-head">
   <div>
+    <span class="eyebrow">Your studio</span>
     <h1>Your patterns</h1>
     <p class="lead">Turn a photo into a cross stitch chart using DMC threads.</p>
   </div>
-  <p class="button-row"><a class="button" href="/convert">New pattern from a photo</a> <a class="button secondary" href="/new/blank">Start from a blank canvas</a></p>
+  <p class="button-row"><a class="button accent" href="/convert">New pattern from a photo</a> <a class="button secondary" href="/new/blank">Start from a blank canvas</a></p>
 </div>
 {% if not has_threads %}
 <p class="muted">No threads imported yet, so new patterns use the full DMC range. <a href="/inventory">Import your inventory</a> to use only the threads you own.</p>

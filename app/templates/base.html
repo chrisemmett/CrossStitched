@@ -1,12 +1,53 @@
 <!doctype html>
-<html lang="en-GB">
+<html lang="en-GB" data-step="{% block step %}0{% endblock %}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}CrossStitched{% endblock %}</title>
-  <meta name="theme-color" content="#0f6b66">
+  <meta name="theme-color" content="#f3e8da">
+  <link rel="preload" href="{{ url_for('static', path='fonts/Fraunces-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ url_for('static', path='styles.css') }}">
+  {# Full page loads: hold the first paint until the page body is in, so the transition never shows an empty frame. #}
+  <link rel="expect" href="#content" blocking="render">
   <script src="{{ url_for('static', path='vendor/htmx-2.0.11.min.js') }}" defer></script>
+  <script>
+    // Page transitions as a journey. Each page has a depth (data-step on
+    // <html>): going deeper slides forward, coming back slides back, same
+    // depth rises in place. styles.css reads data-nav during the transition.
+    (() => {
+      const root = document.documentElement;
+      const KEY = "crossstitched-step";
+      const direction = (from, to) =>
+        Number.isNaN(from) || from === to ? "across" : to > from ? "forward" : "back";
+
+      // Full page loads (the editor and links into it): the page we came from
+      // left its depth behind as it went.
+      addEventListener("pageswap", () => sessionStorage.setItem(KEY, root.dataset.step));
+      addEventListener("pagereveal", (event) => {
+        const from = Number.parseInt(sessionStorage.getItem(KEY) ?? "", 10);
+        if (event.viewTransition) root.dataset.nav = direction(from, Number(root.dataset.step));
+      });
+
+      // htmx page swaps (hx-boost): read the next page's depth from its <html>
+      // tag, and ask htmx to run this swap as a view transition. Partial swaps,
+      // such as the convert preview, are left alone.
+      document.addEventListener("htmx:beforeSwap", (event) => {
+        const detail = event.detail;
+        if (detail.target !== document.body || !detail.shouldSwap) return;
+        const match = /<html[^>]*\sdata-step="(\d+)"/.exec(detail.serverResponse ?? "");
+        const from = Number(root.dataset.step);
+        const to = match ? Number(match[1]) : from;
+        root.dataset.nav = direction(from, to);
+        root.dataset.step = String(to);
+        detail.swapOverride = "innerHTML transition:true";
+      });
+      // Back and forward through htmx's history cache restore the body only.
+      document.addEventListener("htmx:historyRestore", () => {
+        const step = document.querySelector("main")?.dataset.step;
+        if (step) root.dataset.step = step;
+      });
+    })();
+  </script>
   {% block head %}{% endblock %}
 </head>
 <body{% block body_attrs %} hx-boost="true"{% endblock %}>
@@ -18,7 +59,7 @@
       <a href="/settings"{% if request.url.path == "/settings" %} aria-current="page"{% endif %}>Settings</a>
     </nav>
   </header>
-  <main{% block main_attrs %}{% endblock %}>
+  <main id="content" data-step="{{ self.step() }}"{% block main_attrs %}{% endblock %}>
     {% block content %}{% endblock %}
   </main>
 </body>

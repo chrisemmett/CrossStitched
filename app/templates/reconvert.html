@@ -1,8 +1,10 @@
 {% extends "base.html" %}
+{% block step %}5{% endblock %}
 {% block title %}Re-convert {{ pattern.name }} · CrossStitched{% endblock %}
 {% from "_macros.html" import slider_with_number %}
 {% block content %}
-<h1>Re-convert {{ pattern.name }}</h1>
+<span class="eyebrow">Re-convert</span>
+<h1>{{ pattern.name }}</h1>
 {% if not has_picture %}
 <div class="notice notice-ok" role="status">
   <p>This pattern was started from a blank canvas, so there is no picture to convert. <a href="/patterns/{{ id }}/edit" hx-boost="false">Back to the editor</a>.</p>
