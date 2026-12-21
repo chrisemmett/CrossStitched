@@ -202,6 +202,126 @@
     return flipped;
   }
 
+  /** A stitch turned a quarter turn inside a clip `w` cells wide and `h` high (clockwise when
+   * `cw`). The clip comes out `h` wide and `w` high. */
+  function rotateStitch(kind, s, cw, w, h) {
+    const out = { ...s };
+    const turnCorner = (c) =>
+      (cw ? { tl: "tr", tr: "br", br: "bl", bl: "tl" } : { tl: "bl", bl: "br", br: "tr", tr: "tl" })[c];
+    const point = ([x, y]) => (cw ? [h - y, x] : [y, w - x]);
+    if (kind === "back") {
+      out.points = s.points.map(point);
+      return out;
+    }
+    if (kind === "knot") {
+      [out.x, out.y] = point([s.x, s.y]);
+      return out;
+    }
+    if (cw) [out.x, out.y] = [h - 1 - s.y, s.x];
+    else [out.x, out.y] = [s.y, w - 1 - s.x];
+    if (s.dir) out.dir = s.dir === "/" ? "\\" : "/";
+    if (s.corner) out.corner = turnCorner(s.corner);
+    return out;
+  }
+
+  /** A clip turned a quarter turn, clockwise when `cw`, every stitch type with it. */
+  function rotateClip(clip, cw) {
+    const { w, h } = clip;
+    const cells = new Int16Array(w * h);
+    // The new clip is h wide: new (x, y) comes from old (y, h - 1 - x) clockwise.
+    for (let y = 0; y < w; y++) {
+      for (let x = 0; x < h; x++) {
+        const from = cw ? (h - 1 - x) * w + y : x * w + (w - 1 - y);
+        cells[y * h + x] = clip.cells[from];
+      }
+    }
+    const turned = { ...clip, w: h, h: w, cells };
+    for (const kind of LAYER_KINDS) {
+      if (clip[kind]) turned[kind] = clip[kind].map((s) => rotateStitch(kind, s, cw, w, h));
+    }
+    return turned;
+  }
+
+  /** The cells of a shape dragged from (x0, y0) to (x1, y1), corners included.
+   * `kind` is line, rect or ellipse; `filled` fills rectangles and ellipses. */
+  function shapeCells(kind, x0, y0, x1, y1, filled) {
+    if (kind === "line") return lineCells(x0, y0, x1, y1);
+    const left = Math.min(x0, x1);
+    const top = Math.min(y0, y1);
+    const right = Math.max(x0, x1);
+    const bottom = Math.max(y0, y1);
+    const out = [];
+    if (kind === "rect") {
+      for (let y = top; y <= bottom; y++) {
+        for (let x = left; x <= right; x++) {
+          if (filled || y === top || y === bottom || x === left || x === right) out.push([x, y]);
+        }
+      }
+      return out;
+    }
+    // Ellipse: a square is in when its centre is inside the ellipse that fills the box;
+    // the outline is the squares in with a neighbour out.
+    const cx = (left + right + 1) / 2;
+    const cy = (top + bottom + 1) / 2;
+    const rx = (right - left + 1) / 2;
+    const ry = (bottom - top + 1) / 2;
+    const inside = (x, y) => ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 <= 1;
+    for (let y = top; y <= bottom; y++) {
+      for (let x = left; x <= right; x++) {
+        if (!inside(x, y)) continue;
+        if (filled || !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1)) {
+          out.push([x, y]);
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Keep a dragged shape straight or square: lines snap to every 45 degrees, rectangles and
+   * ellipses to a square. Returns the adjusted end. */
+  function constrainEnd(kind, x0, y0, x1, y1) {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    if (kind === "line") {
+      const adx = Math.abs(dx);
+      const ady = Math.abs(dy);
+      if (adx > 2 * ady) return [x1, y0];
+      if (ady > 2 * adx) return [x0, y1];
+      const n = Math.max(adx, ady);
+      return [x0 + Math.sign(dx) * n, y0 + Math.sign(dy) * n];
+    }
+    const n = Math.max(Math.abs(dx), Math.abs(dy));
+    return [x0 + (dx < 0 ? -n : n), y0 + (dy < 0 ? -n : n)];
+  }
+
+  /** Which mirror copies to make: [flip left-right, flip top-bottom] pairs, the original first. */
+  function mirrorFlips(mode) {
+    const flips = [[false, false]];
+    if (mode === "x" || mode === "xy") flips.push([true, false]);
+    if (mode === "y" || mode === "xy") flips.push([false, true]);
+    if (mode === "xy") flips.push([true, true]);
+    return flips;
+  }
+
+  /** Order DMC numbers as on a shade card: numbers first in numeric order, then text codes. */
+  function dmcOrder(a, b) {
+    const na = /^\d+$/.test(a);
+    const nb = /^\d+$/.test(b);
+    if (na && nb) return Number(a) - Number(b);
+    if (na !== nb) return na ? -1 : 1;
+    return a.toLowerCase().localeCompare(b.toLowerCase());
+  }
+
+  /** A sort key for colour order: by hue round the wheel, darkest first within a hue band;
+   * greys and near-greys after every colour, light to dark. */
+  function colourKey(hex) {
+    const [L, a, b] = hexToLab(hex);
+    const chroma = Math.hypot(a, b);
+    if (chroma < 8) return [1, -L, 0];
+    const hue = (Math.atan2(b, a) * 180) / Math.PI;
+    return [0, Math.floor(((hue + 360 + 20) % 360) / 15), L];
+  }
+
   /** Cell indices under a square brush of `size` stitches centred on (x, y), clipped to the grid. */
   function brushCells(x, y, size, w, h) {
     const start = Math.floor((size - 1) / 2);
@@ -326,6 +446,14 @@
       this.wraps = 2;
       this.strandsOverride = 0; // 0: the pattern's default for the stitch type
       this.line = null; // backstitch being drawn: {t, points}
+      this.showCentre = true;
+      this.mirror = "off"; // off | x | y | xy
+      this.shapeKind = "line";
+      this.shapeFill = false;
+      this.shapeDrag = null; // a shape being dragged out: {sx, sy, ex, ey, constrain}
+      this.wandEverywhere = false;
+      this.doneStroke = null; // while a stroke runs: cell index -> its done flag before
+      this.doneMarking = null; // the stitched tool: true while marking, false while unmarking
       this.messageEl = root.querySelector("[data-message]");
       this.clipAvailable = false; // set once the clipboard is known to hold something
       this.data = JSON.parse(root.querySelector("[data-editor-data]").textContent);
@@ -343,13 +471,21 @@
         doc.stitches.full = draft.full;
         for (const kind of LAYER_KINDS) doc.stitches[kind] = draft.layers[kind];
         doc.strands = draft.strands;
+        if (draft.grid) doc.grid = { ...doc.grid, ...draft.grid };
+        if (Array.isArray(draft.done)) doc.progress = { full: draft.done };
+        if (draft.frame !== undefined) doc.source = { ...doc.source, frame: draft.frame };
       }
       this.w = doc.grid.width;
       this.h = doc.grid.height;
       this.cells = Int16Array.from(doc.stitches.full);
+      this.done = new Uint8Array(this.w * this.h);
+      for (const i of doc.progress?.full || []) if (this.cells[i] >= 0) this.done[i] = 1;
+      // Where the photo sits, in stitches; it moves when the canvas is resized.
+      this.frame = doc.source?.frame || [0, 0, this.w, this.h];
       // Removed threads stay in this list (hidden) until the page closes, so undo can bring
       // them back with the same index. Saving sends only the threads still in the pattern.
       this.palette = doc.palette.map((t) => this.makeThread(t));
+      this.order = this.palette.map((_, i) => i); // the thread list's order, saved as the palette's
       this.fabric = hexToRgb(doc.fabric?.colour ?? "#F5F1E6");
       this.counts = this.palette.map(() => 0);
       for (const v of this.cells) if (v >= 0) this.counts[v]++;
@@ -358,13 +494,7 @@
       this.colour = this.palette.length ? 0 : NO_STITCH;
       this.buildThreadList();
 
-      this.offscreen = document.createElement("canvas");
-      this.offscreen.width = this.w;
-      this.offscreen.height = this.h;
-      this.offCtx = this.offscreen.getContext("2d");
-      this.pixels = this.offCtx.createImageData(this.w, this.h);
-      for (let i = 0; i < this.cells.length; i++) this.paintPixel(i);
-      this.dirtyRect = [0, 0, this.w, this.h];
+      this.makeOffscreen();
 
       const source = doc.source?.image || doc.source?.thumbnail;
       if (source) {
@@ -403,12 +533,25 @@
 
     // Cells
 
+    /** The full stitches as an image, one pixel each, drawn scaled up on screen. */
+    makeOffscreen() {
+      this.offscreen = document.createElement("canvas");
+      this.offscreen.width = this.w;
+      this.offscreen.height = this.h;
+      this.offCtx = this.offscreen.getContext("2d");
+      this.pixels = this.offCtx.createImageData(this.w, this.h);
+      for (let i = 0; i < this.cells.length; i++) this.paintPixel(i);
+      this.dirtyRect = [0, 0, this.w, this.h];
+    }
+
     paintPixel(i) {
       const v = this.cells[i];
       let rgb = this.fabric;
       if (v >= 0) {
         const t = this.palette[v];
         rgb = this.highlight === null || v === this.highlight ? t.rgb : t.faded;
+        // Stitched squares go pale grey, with a hint of their colour.
+        if (this.done[i]) rgb = rgb.map((c) => Math.round(c * 0.3 + 205 * 0.7));
       }
       const [r, g, b] = rgb;
       const p = i * 4;
@@ -425,6 +568,7 @@
       if (v !== NO_STITCH && !this.usable(v)) return;
       if (v !== NO_STITCH && this.partialAt.has(i)) this.clearPartials(i);
       if (this.stroke && !this.stroke.has(i)) this.stroke.set(i, old);
+      if (this.done[i]) this.setDone(i, 0); // a changed square isn't stitched any more
       if (old >= 0) this.counts[old]--;
       if (v >= 0) this.counts[v]++;
       this.cells[i] = v;
@@ -432,6 +576,19 @@
       const x = i % this.w;
       const y = (i - x) / this.w;
       this.growDirty(x, y);
+      this.countsDirty = true;
+      this.requestRender();
+    }
+
+    /** Mark a full stitch as stitched (1) or not (0), remembered for undo within a stroke. */
+    setDone(i, v) {
+      if (this.done[i] === v) return;
+      if (v && this.cells[i] < 0) return;
+      if (this.doneStroke && !this.doneStroke.has(i)) this.doneStroke.set(i, this.done[i]);
+      this.done[i] = v;
+      this.paintPixel(i);
+      const x = i % this.w;
+      this.growDirty(x, (i - x) / this.w);
       this.countsDirty = true;
       this.requestRender();
     }
@@ -449,17 +606,28 @@
 
     beginStroke() {
       this.stroke = new Map();
+      this.doneStroke = new Map();
       this.strokeLayers = this.layers;
     }
 
     /** One stroke (or one fill, paste or move) is one undo step, every stitch type included.
      * `prefix` steps (threads added for a paste) go first in the same step. */
-    endStroke(prefix = []) {
+    endStroke(prefix = [], suffix = []) {
       const changes = this.stroke;
+      const doneChanges = this.doneStroke;
       const layersBefore = this.strokeLayers;
       this.stroke = null;
+      this.doneStroke = null;
       this.strokeLayers = null;
       const steps = [...prefix];
+      // Progress goes before the stitches: undoing a stitch clears its square's progress, and
+      // the progress step, undone after it, then puts back what was there.
+      if (doneChanges && doneChanges.size) {
+        const idx = Int32Array.from(doneChanges.keys());
+        const before = Uint8Array.from(doneChanges.values());
+        const after = Uint8Array.from(idx, (i) => this.done[i]);
+        steps.push({ kind: "done", idx, before, after });
+      }
       if (changes && changes.size) {
         const idx = Int32Array.from(changes.keys());
         const before = Int16Array.from(changes.values());
@@ -469,6 +637,7 @@
       if (layersBefore && layersBefore !== this.layers) {
         steps.push({ kind: "layers", before: layersBefore, after: this.layers });
       }
+      if (steps.length > prefix.length) steps.push(...suffix);
       if (steps.length === 1) this.pushStep(steps[0]);
       else if (steps.length) this.pushStep({ kind: "group", steps });
     }
@@ -483,10 +652,14 @@
     /** Throw away a stroke in progress, as when a second finger turns it into a pinch. */
     cancelStroke() {
       const changes = this.stroke;
+      const doneChanges = this.doneStroke;
       const layers = this.strokeLayers;
       this.stroke = null;
+      this.doneStroke = null;
       this.strokeLayers = null;
+      this.shapeDrag = null;
       if (changes) for (const [i, old] of changes) this.setCell(i, old);
+      if (doneChanges) for (const [i, old] of doneChanges) this.setDone(i, old);
       if (layers && layers !== this.layers) this.setLayers(layers);
     }
 
@@ -508,6 +681,19 @@
       if (step.kind === "strands") {
         this.strands = { ...step[which] };
         this.showStrands();
+        return;
+      }
+      if (step.kind === "done") {
+        const values = step[which];
+        for (let k = 0; k < step.idx.length; k++) this.setDone(step.idx[k], values[k]);
+        return;
+      }
+      if (step.kind === "order") {
+        this.setOrder(step[which]);
+        return;
+      }
+      if (step.kind === "canvas") {
+        this.setCanvas(step[which]);
         return;
       }
       const values = step[which];
@@ -649,15 +835,24 @@
       return true;
     }
 
+    /** Add a knot, or take away the one there; with mirroring, at every mirror point too. */
     toggleKnot(p) {
       if (p.x < 0 || p.y < 0 || p.x > this.w || p.y > this.h) return;
-      const here = this.layers.knot.filter((k) => k.x === p.x && k.y === p.y);
+      const points = [];
+      for (const [fx, fy] of this.flips()) {
+        const m = this.mirrored("knot", { x: p.x, y: p.y }, fx, fy);
+        if (!points.some((q) => q.x === m.x && q.y === m.y)) points.push(m);
+      }
+      const at = (k) => points.some((q) => k.x === q.x && k.y === q.y);
+      const removing = this.layers.knot.some((k) => k.x === p.x && k.y === p.y);
       this.beginStroke();
-      if (here.length) {
-        this.setLayers(this.withLayers({ knot: this.layers.knot.filter((k) => !here.includes(k)) }));
+      if (removing) {
+        this.setLayers(this.withLayers({ knot: this.layers.knot.filter((k) => !at(k)) }));
       } else if (this.usable(this.colour)) {
-        const knot = { x: p.x, y: p.y, t: this.colour, wraps: this.wraps, ...this.strandsField("knot") };
-        this.setLayers(this.withLayers({ knot: [...this.layers.knot, knot] }));
+        const knots = points
+          .filter((q) => !this.layers.knot.some((k) => k.x === q.x && k.y === q.y))
+          .map((q) => ({ x: q.x, y: q.y, t: this.colour, wraps: this.wraps, ...this.strandsField("knot") }));
+        this.setLayers(this.withLayers({ knot: [...this.layers.knot, ...knots] }));
       }
       this.endStroke();
     }
@@ -693,7 +888,8 @@
       if (line && line.points.length > 1) {
         this.beginStroke();
         const back = { t: line.t, points: line.points, ...this.strandsField("back") };
-        this.setLayers(this.withLayers({ back: [...this.layers.back, back] }));
+        const lines = this.flips().map(([fx, fy]) => this.mirrored("back", back, fx, fy));
+        this.setLayers(this.withLayers({ back: [...this.layers.back, ...lines] }));
         this.endStroke();
       }
       this.requestRender();
@@ -941,6 +1137,7 @@
         this.palette.push(this.makeThread({ ...shade, symbol }));
         this.counts.push(0);
         i = this.palette.length - 1;
+        this.order.push(i);
         this.palette[i].removed = true;
         this.addRow(i);
       }
@@ -1103,20 +1300,106 @@
       return c.x >= 0 && c.y >= 0 && c.x < this.w && c.y < this.h;
     }
 
+    // Mirror painting
+
+    mirrorApplies(tool = this.tool) {
+      return ["paint", "erase", "shape", "half", "quarter", "three", "back", "knot"].includes(tool);
+    }
+
+    /** The mirror copies to make right now, the original first. */
+    flips() {
+      return mirrorFlips(this.mirrorApplies() ? this.mirror : "off");
+    }
+
+    /** A stitch (or a square {x, y}) mirrored across the middle of the whole grid. */
+    mirrored(kind, s, fx, fy) {
+      let out = s;
+      if (fx) out = flipStitch(kind, out, true, this.w, this.h);
+      if (fy) out = flipStitch(kind, out, false, this.w, this.h);
+      return out;
+    }
+
+    setMirror(mode) {
+      this.mirror = mode;
+      this.updateControls();
+      this.requestRender();
+    }
+
     dab(c) {
       if (this.tool === "half" || this.tool === "quarter" || this.tool === "three") {
         this.dabPartial(c);
         return;
       }
+      if (this.tool === "done") {
+        this.dabDone(c);
+        return;
+      }
       const value = this.tool === "erase" ? NO_STITCH : this.colour;
       if (this.tool === "paint" && value === NO_STITCH) return;
-      for (const i of brushCells(c.x, c.y, this.brush, this.w, this.h)) this.setCell(i, value);
-      if (this.tool === "erase") {
-        const start = Math.floor((this.brush - 1) / 2);
-        const x0 = c.x - start;
-        const y0 = c.y - start;
-        this.eraseLayersIn(x0, y0, x0 + this.brush, y0 + this.brush);
+      const start = Math.floor((this.brush - 1) / 2);
+      for (const [fx, fy] of this.flips()) {
+        // The brush's top left square, mirrored, is the mirrored brush's bottom right.
+        const m = this.mirrored("full", { x: c.x, y: c.y }, fx, fy);
+        const x0 = fx ? m.x - (this.brush - 1 - start) : m.x - start;
+        const y0 = fy ? m.y - (this.brush - 1 - start) : m.y - start;
+        for (const i of brushCells(x0 + start, y0 + start, this.brush, this.w, this.h)) this.setCell(i, value);
+        if (this.tool === "erase") this.eraseLayersIn(x0, y0, x0 + this.brush, y0 + this.brush);
       }
+    }
+
+    /** The stitched tool: the first square of a stroke decides between marking and unmarking. */
+    dabDone(c) {
+      for (const i of brushCells(c.x, c.y, this.brush, this.w, this.h)) {
+        if (this.cells[i] < 0) continue;
+        if (this.doneMarking === null) this.doneMarking = !this.done[i];
+        this.setDone(i, this.doneMarking ? 1 : 0);
+      }
+    }
+
+    // Shapes
+
+    /** Where the shape being dragged ends, kept straight or square when asked. */
+    shapeEnd() {
+      const d = this.shapeDrag;
+      if (!d.constrain) return [d.ex, d.ey];
+      return constrainEnd(this.shapeKind, d.sx, d.sy, d.ex, d.ey);
+    }
+
+    /** The squares the shape covers, with the brush and mirror copies, inside the grid. */
+    shapeIndices() {
+      const d = this.shapeDrag;
+      const [ex, ey] = this.shapeEnd();
+      const out = new Set();
+      const filled = this.shapeFill && this.shapeKind !== "line";
+      const size = filled ? 1 : this.brush;
+      for (const [x, y] of shapeCells(this.shapeKind, d.sx, d.sy, ex, ey, this.shapeFill)) {
+        for (const [fx, fy] of this.flips()) {
+          const m = this.mirrored("full", { x, y }, fx, fy);
+          for (const i of brushCells(m.x, m.y, size, this.w, this.h)) out.add(i);
+        }
+      }
+      return out;
+    }
+
+    moveShape(c, constrain) {
+      const d = this.shapeDrag;
+      if (d.ex === c.x && d.ey === c.y && d.constrain === constrain) return;
+      d.ex = c.x;
+      d.ey = c.y;
+      d.constrain = constrain;
+      this.requestRender();
+    }
+
+    commitShape() {
+      const d = this.shapeDrag;
+      if (!d) return;
+      if (this.usable(this.colour)) {
+        this.beginStroke();
+        for (const i of this.shapeIndices()) this.setCell(i, this.colour);
+        this.endStroke();
+      }
+      this.shapeDrag = null;
+      this.requestRender();
     }
 
     dabPartial(c) {
@@ -1127,12 +1410,31 @@
         ? this.pointerFraction
         : { fx: 0.25, fy: 0.25 };
       const corner = cornerAt(p.fx, p.fy);
-      if (this.tool === "half") this.placePartial("half", c.x, c.y, { t, dir: this.halfDir });
-      else if (this.tool === "quarter") this.placePartial("quarter", c.x, c.y, { t, corner });
-      else this.placePartial("threeQuarter", c.x, c.y, { t, dir: longLegFor(corner), corner });
+      let kind = "threeQuarter";
+      let s = { x: c.x, y: c.y, t, dir: longLegFor(corner), corner };
+      if (this.tool === "half") {
+        kind = "half";
+        s = { x: c.x, y: c.y, t, dir: this.halfDir };
+      } else if (this.tool === "quarter") {
+        kind = "quarter";
+        s = { x: c.x, y: c.y, t, corner };
+      }
+      for (const [fx, fy] of this.flips()) {
+        const { x, y, ...rest } = this.mirrored(kind, s, fx, fy);
+        this.placePartial(kind, x, y, rest);
+      }
     }
 
-    startTool(c) {
+    /** The thread at a square: its full stitch, else its first partial stitch; else
+     * NO_STITCH. */
+    pickAt(c) {
+      if (!this.inGrid(c)) return NO_STITCH;
+      const i = c.y * this.w + c.x;
+      const partial = this.partialAt.get(i);
+      return this.cells[i] >= 0 ? this.cells[i] : partial ? partial[0].s.t : NO_STITCH;
+    }
+
+    startTool(c, e = null) {
       if (this.tool === "back") {
         this.backstitchClick(this.hoverPoint || { x: c.x, y: c.y });
         return false;
@@ -1145,12 +1447,18 @@
       const i = c.y * this.w + c.x;
       if (this.tool === "picker") {
         const partial = this.partialAt.get(i);
-        const picked = this.inGrid(c) && this.cells[i] >= 0 ? this.cells[i] : partial ? partial[0].s.t : NO_STITCH;
+        const picked = this.pickAt(c);
         if (picked >= 0) {
           this.setColour(picked);
           this.setTool(partial && this.cells[i] < 0 ? { half: "half", quarter: "quarter", threeQuarter: "three" }[partial[0].kind] : "paint");
         }
         return false;
+      }
+      if (this.tool === "shape") {
+        if (!this.inGrid(c) || !this.usable(this.colour)) return false;
+        this.shapeDrag = { sx: c.x, sy: c.y, ex: c.x, ey: c.y, constrain: !!e?.shiftKey };
+        this.requestRender();
+        return true;
       }
       if (this.tool === "fill") {
         if (this.colour === NO_STITCH || this.cells[i] === this.colour || this.partialAt.has(i)) return false;
@@ -1168,6 +1476,7 @@
       }
       this.beginStroke();
       this.lastCell = c;
+      this.doneMarking = null;
       this.dab(c);
       return true;
     }
@@ -1181,10 +1490,16 @@
       this.lastCell = c;
     }
 
+    /** Select and Wand both make selections, and both move, copy and turn them. */
+    selecting(tool = this.tool) {
+      return tool === "select" || tool === "wand";
+    }
+
     setTool(tool) {
       if (tool !== "back" && this.line) this.finishLine();
-      if (tool !== "select" && this.floating) this.cancelFloating();
-      if (tool !== "select") this.selDrag = null;
+      if (!this.selecting(tool) && this.floating) this.cancelFloating();
+      if (!this.selecting(tool)) this.selDrag = null;
+      if (tool !== "shape") this.shapeDrag = null;
       this.tool = tool;
       this.updateControls();
       this.showStrands();
@@ -1199,7 +1514,7 @@
 
     setBrush(size) {
       this.brush = size;
-      if (this.tool !== "paint" && this.tool !== "erase") this.tool = "paint";
+      if (!["paint", "erase", "shape", "done"].includes(this.tool)) this.tool = "paint";
       this.updateControls();
       this.requestRender();
     }
@@ -1344,9 +1659,20 @@
       if (x1 > x0 && y1 > y0) {
         const big = cs / dpr >= SYMBOL_MIN_CELL;
         const symbolsOnly = this.mode === "symbols" && big;
-        if (this.comparing && this.photo?.complete) {
+        const [fx, fy, fw, fh] = this.frame;
+        const drawPhoto = () => {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(gx(0), gy(0), gx(this.w) - gx(0), gy(this.h) - gy(0));
+          ctx.clip();
           ctx.imageSmoothingEnabled = true;
-          ctx.drawImage(this.photo, gx(0), gy(0), gx(this.w) - gx(0), gy(this.h) - gy(0));
+          ctx.drawImage(this.photo, gx(fx), gy(fy), gx(fx + fw) - gx(fx), gy(fy + fh) - gy(fy));
+          ctx.restore();
+        };
+        if (this.comparing && this.photo?.complete) {
+          ctx.fillStyle = `rgb(${this.fabric.join(",")})`;
+          ctx.fillRect(gx(0), gy(0), gx(this.w) - gx(0), gy(this.h) - gy(0));
+          drawPhoto();
         } else {
           if (symbolsOnly) {
             ctx.fillStyle = "#FFFFFF";
@@ -1361,15 +1687,17 @@
           }
           if (this.overlay && this.photo?.complete) {
             ctx.globalAlpha = OVERLAY_ALPHA;
-            ctx.imageSmoothingEnabled = true;
-            ctx.drawImage(this.photo, gx(0), gy(0), gx(this.w) - gx(0), gy(this.h) - gy(0));
+            drawPhoto();
             ctx.globalAlpha = 1;
           }
           if (this.mode !== "colour" && big) this.drawSymbols(x0, y0, x1, y1, gx, gy, symbolsOnly);
           if (this.showGrid) this.drawGrid(x0, y0, x1, y1, gx, gy, cs / dpr);
           this.drawLayers(x0, y0, x1, y1, gx, gy);
+          this.drawShape(gx, gy);
         }
       }
+      if (this.showCentre) this.drawCentre(gx, gy);
+      this.drawMirror(gx, gy);
 
       // Outline of the whole grid.
       ctx.strokeStyle = "rgba(0, 0, 0, 0.55)";
@@ -1416,6 +1744,82 @@
       }
     }
 
+    /** Dashed lines through the middle of the design, with an arrow at each end outside the
+     * grid, as on the printed chart. */
+    drawCentre(gx, gy) {
+      const ctx = this.ctx;
+      const dpr = this.dpr;
+      const cx = gx(this.w / 2);
+      const cy = gy(this.h / 2);
+      ctx.save();
+      ctx.lineWidth = Math.max(1, Math.round(1.5 * dpr));
+      ctx.setLineDash([6 * dpr, 4 * dpr]);
+      ctx.strokeStyle = "rgba(20, 20, 20, 0.75)";
+      ctx.beginPath();
+      ctx.moveTo(cx, gy(0));
+      ctx.lineTo(cx, gy(this.h));
+      ctx.moveTo(gx(0), cy);
+      ctx.lineTo(gx(this.w), cy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const s = 7 * dpr;
+      const gap = 3 * dpr;
+      ctx.fillStyle = "#111111";
+      const arrow = (x, y, dx, dy) => {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - dx * s - dy * s * 0.6, y - dy * s - dx * s * 0.6);
+        ctx.lineTo(x - dx * s + dy * s * 0.6, y - dy * s + dx * s * 0.6);
+        ctx.fill();
+      };
+      arrow(cx, gy(0) - gap, 0, 1);
+      arrow(cx, gy(this.h) + gap, 0, -1);
+      arrow(gx(0) - gap, cy, 1, 0);
+      arrow(gx(this.w) + gap, cy, -1, 0);
+      ctx.restore();
+    }
+
+    /** The mirror lines while mirroring, in the accent colour, for tools it applies to. */
+    drawMirror(gx, gy) {
+      if (this.mirror === "off" || !this.mirrorApplies()) return;
+      const ctx = this.ctx;
+      ctx.save();
+      ctx.strokeStyle = ACCENT;
+      ctx.globalAlpha = 0.75;
+      ctx.lineWidth = Math.max(2, Math.round(2.5 * this.dpr));
+      ctx.beginPath();
+      if (this.mirror !== "y") {
+        ctx.moveTo(gx(this.w / 2), gy(0));
+        ctx.lineTo(gx(this.w / 2), gy(this.h));
+      }
+      if (this.mirror !== "x") {
+        ctx.moveTo(gx(0), gy(this.h / 2));
+        ctx.lineTo(gx(this.w), gy(this.h / 2));
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    /** The shape being dragged out, in the thread's colour. */
+    drawShape(gx, gy) {
+      const d = this.shapeDrag;
+      if (!d || !this.usable(this.colour)) return;
+      const ctx = this.ctx;
+      ctx.save();
+      ctx.globalAlpha = 0.8;
+      ctx.fillStyle = this.palette[this.colour].hex;
+      for (const i of this.shapeIndices()) {
+        const x = i % this.w;
+        const y = (i - x) / this.w;
+        ctx.fillRect(gx(x), gy(y), gx(x + 1) - gx(x), gy(y + 1) - gy(y));
+      }
+      ctx.restore();
+      const [ex, ey] = this.shapeEnd();
+      const w = Math.abs(ex - d.sx) + 1;
+      const h = Math.abs(ey - d.sy) + 1;
+      this.sizeLabel(this.shapeKind === "line" ? `${Math.max(w, h)}` : `${w} × ${h}`, gx(Math.min(d.sx, ex)), gy(Math.min(d.sy, ey)));
+    }
+
     drawBrush(gx, gy) {
       const c = this.hover;
       if (!c || this.gesture || this.comparing) return;
@@ -1453,6 +1857,15 @@
       on("sel-paste", "click", () => this.startPaste());
       on("sel-flip-h", "click", () => this.flipFloating(true));
       on("sel-flip-v", "click", () => this.flipFloating(false));
+      on("sel-rotate-cw", "click", () => this.rotateFloating(true));
+      on("sel-rotate-ccw", "click", () => this.rotateFloating(false));
+      on("wand-everywhere", "change", (e) => {
+        this.wandEverywhere = e.target.checked;
+      });
+      on("centre", "change", (e) => {
+        this.showCentre = e.target.checked;
+        this.requestRender();
+      });
       on("sel-place", "click", () => this.placeFloating());
       on("sel-cancel", "click", () => this.cancelFloating());
       root.querySelectorAll("[data-half-dir]").forEach((b) =>
@@ -1471,6 +1884,33 @@
         el.addEventListener("change", () => this.setStrands(el.dataset.strands, Number(el.value))),
       );
       on("finish-line", "click", () => this.finishLine());
+      root.querySelectorAll("[data-shape]").forEach((b) =>
+        b.addEventListener("click", () => {
+          this.shapeKind = b.dataset.shape;
+          this.updateControls();
+        }),
+      );
+      on("shape-fill", "change", (e) => {
+        this.shapeFill = e.target.checked;
+      });
+      on("mirror", "change", (e) => this.setMirror(e.target.value));
+      on("sort", "change", (e) => {
+        if (e.target.value) this.sortThreads(e.target.value);
+        e.target.value = "";
+      });
+      on("open-similar", "click", () => this.openSimilarDialog());
+      on("open-tidy", "click", () => this.openTidyDialog());
+      on("open-canvas", "click", () => this.openCanvasDialog());
+      // The Pattern menu closes once something in it is chosen, or on a click elsewhere.
+      const menu = root.querySelector("[data-menu]");
+      if (menu) {
+        menu.addEventListener("click", (e) => {
+          if (e.target.closest(".bar-menu-items button")) menu.open = false;
+        });
+        document.addEventListener("pointerdown", (e) => {
+          if (menu.open && !menu.contains(e.target)) menu.open = false;
+        });
+      }
       this.canvas.addEventListener("dblclick", () => {
         if (this.line) this.finishLine();
       });
@@ -1590,14 +2030,19 @@
       );
       const hasSel = !!this.selection;
       const selBar = root.querySelector("[data-selection-bar]");
-      if (selBar) selBar.hidden = this.tool !== "select" && !this.floating;
+      if (selBar) selBar.hidden = !this.selecting() && !this.floating;
       set("sel-copy", "disabled", !hasSel || !!this.floating);
       set("sel-cut", "disabled", !hasSel || !!this.floating);
       set("sel-delete", "disabled", !hasSel || !!this.floating);
       set("sel-paste", "disabled", !this.clipAvailable || !!this.floating);
-      for (const n of ["sel-flip-h", "sel-flip-v", "sel-place", "sel-cancel"]) {
-        set(n, "disabled", !this.floating);
+      for (const n of ["sel-flip-h", "sel-flip-v", "sel-rotate-cw", "sel-rotate-ccw"]) {
+        set(n, "disabled", !this.floating && !hasSel);
       }
+      for (const n of ["sel-place", "sel-cancel"]) set(n, "disabled", !this.floating);
+      root.querySelectorAll("[data-shape]").forEach((b) =>
+        b.setAttribute("aria-pressed", String(b.dataset.shape === this.shapeKind)),
+      );
+      set("mirror", "value", this.mirror);
       const current = this.colour >= 0 ? this.palette[this.colour] : null;
       set("current", "textContent", current ? `${current.dmc} ${current.name}` : "None");
       this.updateCursor();
@@ -1606,15 +2051,38 @@
     updateCounts() {
       this.countsDirty = false;
       this.countOthers();
+      // Finished full stitches, per thread.
+      const doneBy = new Array(this.palette.length).fill(0);
+      let doneTotal = 0;
+      for (let i = 0; i < this.done.length; i++) {
+        if (this.done[i] && this.cells[i] >= 0) {
+          doneBy[this.cells[i]]++;
+          doneTotal++;
+        }
+      }
       let used = 0;
       let total = 0;
+      let fullTotal = 0;
       this.palette.forEach((t, i) => {
         if (t.removed) return;
         const n = this.counts[i] + (this.otherCounts[i] || 0);
-        t.row.querySelector("[data-count]").textContent = n.toLocaleString("en-GB");
+        const count = t.row.querySelector("[data-count]");
+        const d = doneBy[i];
+        if (d && d === this.counts[i]) {
+          count.textContent = "All done";
+          count.title = `All ${d.toLocaleString("en-GB")} full stitches stitched`;
+        } else if (d) {
+          count.textContent = `${(this.counts[i] - d).toLocaleString("en-GB")} left`;
+          count.title = `${d.toLocaleString("en-GB")} of ${this.counts[i].toLocaleString("en-GB")} full stitches stitched`;
+        } else {
+          count.textContent = n.toLocaleString("en-GB");
+          count.title = "";
+        }
         t.row.classList.toggle("is-unused", n === 0);
+        t.row.classList.toggle("is-finished", d > 0 && d === this.counts[i]);
         if (n) used++;
         total += n;
+        fullTotal += this.counts[i];
       });
       const set = (name, text) => {
         const el = this.root.querySelector(`[data-stat=${name}]`);
@@ -1623,13 +2091,367 @@
       set("used", `${used} colour${used === 1 ? "" : "s"}`);
       set("total", `${total.toLocaleString("en-GB")} stitch${total === 1 ? "" : "es"}`);
       set("threads", `${this.activeThreads()} of ${this.data.maxThreads}`);
+      const pct = fullTotal ? Math.floor((doneTotal / fullTotal) * 100) : 0;
+      set("progress", doneTotal ? `Stitched ${doneTotal.toLocaleString("en-GB")} of ${fullTotal.toLocaleString("en-GB")} (${pct}%)` : "");
+    }
+
+    // Thread order
+
+    /** Show the thread list in this order (palette indices) and save the palette in it. */
+    setOrder(order) {
+      this.order = [...order];
+      for (const i of this.order) this.threadList.append(this.palette[i].row);
+      this.countsDirty = true;
+      this.requestRender();
+    }
+
+    /** Sort the thread list: by DMC number, most stitches first, or colour. One undo step. */
+    sortThreads(by) {
+      this.countOthers();
+      const stitches = (i) => this.counts[i] + (this.otherCounts[i] || 0);
+      const keys = this.palette.map((t) => colourKey(t.hex));
+      const compare = {
+        dmc: (a, b) => dmcOrder(this.palette[a].dmc, this.palette[b].dmc),
+        count: (a, b) => stitches(b) - stitches(a) || dmcOrder(this.palette[a].dmc, this.palette[b].dmc),
+        colour: (a, b) => {
+          for (let k = 0; k < 3; k++) if (keys[a][k] !== keys[b][k]) return keys[a][k] - keys[b][k];
+          return dmcOrder(this.palette[a].dmc, this.palette[b].dmc);
+        },
+      }[by];
+      const before = [...this.order];
+      const after = [...this.order].sort(compare);
+      if (after.every((v, k) => v === before[k])) {
+        this.say("The threads were already in that order.");
+        return;
+      }
+      this.setOrder(after);
+      this.pushStep({ kind: "order", before, after });
+      this.say("Threads sorted. The printed key follows this order.");
+    }
+
+    // Similar threads
+
+    /** Pairs of threads in the pattern no further apart than `limit` (CIEDE2000), closest first. */
+    similarPairs(limit) {
+      const live = this.order.filter((i) => !this.palette[i].removed);
+      const labs = new Map(live.map((i) => [i, hexToLab(this.palette[i].hex)]));
+      const pairs = [];
+      for (let a = 0; a < live.length; a++) {
+        for (let b = a + 1; b < live.length; b++) {
+          const d = deltaE2000(labs.get(live[a]), labs.get(live[b]));
+          if (d <= limit) pairs.push({ a: live[a], b: live[b], d });
+        }
+      }
+      return pairs.sort((p, q) => p.d - q.d);
+    }
+
+    /** Every stitch of one thread moves to another, and the first leaves the pattern: one step. */
+    mergeThread(from, to) {
+      if (from === to || !this.usable(from) || !this.usable(to)) return;
+      const top = this.undoStack.at(-1);
+      this.beginStroke();
+      for (let i = 0; i < this.cells.length; i++) if (this.cells[i] === from) this.setCell(i, to);
+      if (this.layersUsing(from)) {
+        const swap = (list) => list.map((s) => (s.t === from ? { ...s, t: to } : s));
+        this.setLayers(Object.fromEntries(LAYER_KINDS.map((k) => [k, swap(this.layers[k])])));
+      }
+      this.setRemoved(from, true);
+      this.endStroke([], [{ kind: "thread", index: from, before: false, after: true }]);
+      if (this.undoStack.at(-1) === top) {
+        // No stitches moved (an unused thread): the removal is the whole step.
+        this.pushStep({ kind: "thread", index: from, before: false, after: true });
+      }
+      const f = this.palette[from];
+      const t = this.palette[to];
+      this.say(`DMC ${f.dmc} merged into DMC ${t.dmc}.`);
+    }
+
+    openSimilarDialog() {
+      const dialog = this.root.querySelector("[data-dialog=similar]");
+      const threshold = dialog.querySelector("[data-similar-threshold]");
+      const list = dialog.querySelector("[data-similar-list]");
+      const empty = dialog.querySelector("[data-similar-empty]");
+      const swatch = (t) => {
+        const s = document.createElement("span");
+        s.className = "thread-swatch";
+        s.style.background = t.hex;
+        s.style.color = t.ink;
+        s.textContent = t.symbol;
+        s.setAttribute("aria-hidden", "true");
+        return s;
+      };
+      const show = () => {
+        this.countOthers();
+        const stitches = (i) => this.counts[i] + (this.otherCounts[i] || 0);
+        const pairs = this.similarPairs(Number(threshold.value));
+        list.replaceChildren(
+          ...pairs.map(({ a, b, d }) => {
+            const li = document.createElement("li");
+            li.className = "similar-pair";
+            const describe = (i) => {
+              const t = this.palette[i];
+              const span = document.createElement("span");
+              span.className = "similar-thread";
+              const label = document.createElement("span");
+              const n = stitches(i);
+              label.innerHTML = "<strong></strong> <span class=\"muted\"></span>";
+              label.querySelector("strong").textContent = t.dmc;
+              label.querySelector(".muted").textContent = `${t.name}, ${n.toLocaleString("en-GB")} stitch${n === 1 ? "" : "es"}`;
+              span.append(swatch(t), label);
+              return span;
+            };
+            const diff = document.createElement("span");
+            diff.className = "muted similar-diff";
+            diff.textContent = d < 2 ? "hard to tell apart" : d < 4 ? "very close" : "close";
+            diff.title = `Colour difference ${d.toFixed(1)} (CIEDE2000)`;
+            const actions = document.createElement("span");
+            actions.className = "similar-actions";
+            for (const [keep, drop] of [[a, b], [b, a]]) {
+              const button = document.createElement("button");
+              button.type = "button";
+              button.className = "secondary";
+              button.textContent = `Keep ${this.palette[keep].dmc}`;
+              button.title = `Move every stitch of DMC ${this.palette[drop].dmc} onto DMC ${this.palette[keep].dmc}`;
+              button.addEventListener("click", () => {
+                this.mergeThread(drop, keep);
+                show();
+              });
+              actions.append(button);
+            }
+            li.append(describe(a), describe(b), diff, actions);
+            return li;
+          }),
+        );
+        empty.hidden = pairs.length > 0;
+      };
+      threshold.onchange = show;
+      show();
+      dialog.showModal();
+    }
+
+    // Tidying stray stitches
+
+    openTidyDialog() {
+      const dialog = this.root.querySelector("[data-dialog=tidy]");
+      const error = dialog.querySelector("[data-tidy-error]");
+      error.hidden = true;
+      dialog.querySelector("[data-tidy-scope]").textContent = this.selection
+        ? "Only inside the selection."
+        : "Across the whole pattern. Select an area first to tidy only there.";
+      const go = dialog.querySelector("[data-action=tidy]");
+      go.disabled = false;
+      go.onclick = async () => {
+        const level = Number(dialog.querySelector("input[name=tidy-level]:checked").value);
+        go.disabled = true;
+        try {
+          const changed = await this.tidyStrays(level);
+          dialog.close();
+          this.say(
+            changed
+              ? `Tidied ${changed.toLocaleString("en-GB")} stray stitch${changed === 1 ? "" : "es"}.`
+              : "No stray stitches to tidy.",
+          );
+        } catch (err) {
+          error.textContent = `It couldn't be tidied: ${err.message}`;
+          error.hidden = false;
+          go.disabled = false;
+        }
+      };
+      dialog.showModal();
+    }
+
+    /** Ask the server to tidy (the same tidy conversion uses) and apply the result here as one
+     * undo step, only inside the selection if there is one. Returns how many changed. */
+    async tidyStrays(level) {
+      const threads = this.savedThreads();
+      const back = this.order.filter((i) => !this.palette[i].removed); // saved index -> palette
+      const response = await fetch("/api/tidy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({
+          width: this.w,
+          height: this.h,
+          full: this.compactCells(),
+          hexes: threads.map((t) => t.hex),
+          level,
+        }),
+      });
+      if (!response.ok) throw new Error(`the server said ${response.status}`);
+      const { full } = await response.json();
+      if (full.length !== this.cells.length) throw new Error("the pattern changed size");
+      const remap = this.remap();
+      let changed = 0;
+      this.beginStroke();
+      for (let i = 0; i < full.length; i++) {
+        if (this.selection && !this.selection[i]) continue;
+        const now = this.cells[i] >= 0 ? remap[this.cells[i]] : NO_STITCH;
+        if (full[i] === now || full[i] < 0) continue;
+        this.setCell(i, back[full[i]]);
+        changed++;
+      }
+      this.endStroke();
+      return changed;
+    }
+
+    // Canvas size
+
+    /** Everything a resize changes, to undo it exactly. */
+    canvasState() {
+      return {
+        w: this.w,
+        h: this.h,
+        cells: Int16Array.from(this.cells),
+        done: Uint8Array.from(this.done),
+        layers: this.layers,
+        frame: [...this.frame],
+      };
+    }
+
+    setCanvas(s) {
+      if (this.floating) this.cancelFloating();
+      this.shapeDrag = null;
+      this.line = null;
+      this.updateFinishButton();
+      this.selection = null;
+      this.selBounds = null;
+      this.selDrag = null;
+      this.keyCursor = null;
+      this.hover = null;
+      this.w = s.w;
+      this.h = s.h;
+      this.cells = Int16Array.from(s.cells);
+      this.done = Uint8Array.from(s.done);
+      this.frame = [...s.frame];
+      this.counts = this.palette.map(() => 0);
+      for (const v of this.cells) if (v >= 0) this.counts[v]++;
+      this.setLayers(s.layers);
+      this.makeOffscreen();
+      const set = (name, text) => {
+        const el = this.root.querySelector(`[data-stat=${name}]`);
+        if (el) el.textContent = text;
+      };
+      set("size", `${this.w} × ${this.h} stitches`);
+      const count = this.data.fabricCount;
+      const cm = (n) => ((n / count) * 2.54).toFixed(1);
+      const inch = (n) => (n / count).toFixed(1);
+      set("finished", `${cm(this.w)} × ${cm(this.h)} cm (${inch(this.w)} × ${inch(this.h)} in) on ${count} count`);
+      this.canvas.setAttribute("aria-label", `Pattern, ${this.w} by ${this.h} stitches`);
+      this.selectionChanged();
+    }
+
+    /** The canvas with `top`, `right`, `bottom` and `left` squares added (or trimmed, when
+     * negative) on each side. Returns the state and how many stitches fall off. */
+    resizedState(top, right, bottom, left) {
+      const w = this.w + left + right;
+      const h = this.h + top + bottom;
+      const cells = new Int16Array(w * h).fill(NO_STITCH);
+      const done = new Uint8Array(w * h);
+      let lost = 0;
+      for (let y = 0; y < this.h; y++) {
+        for (let x = 0; x < this.w; x++) {
+          const v = this.cells[y * this.w + x];
+          const nx = x + left;
+          const ny = y + top;
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h) {
+            if (v >= 0) lost++;
+            continue;
+          }
+          cells[ny * w + nx] = v;
+          done[ny * w + nx] = this.done[y * this.w + x];
+        }
+      }
+      const inCell = (x, y) => x >= 0 && y >= 0 && x < w && y < h;
+      const onGrid = (x, y) => x >= 0 && y >= 0 && x <= w && y <= h;
+      const layers = {};
+      for (const kind of PARTIAL_KINDS) {
+        layers[kind] = [];
+        for (const s of this.layers[kind]) {
+          const moved = { ...s, x: s.x + left, y: s.y + top };
+          if (inCell(moved.x, moved.y)) layers[kind].push(moved);
+          else lost++;
+        }
+      }
+      layers.knot = [];
+      for (const k of this.layers.knot) {
+        const moved = { ...k, x: k.x + left, y: k.y + top };
+        if (onGrid(moved.x, moved.y)) layers.knot.push(moved);
+        else lost++;
+      }
+      // Backstitch keeps its runs of points that stay on the grid.
+      layers.back = [];
+      for (const b of this.layers.back) {
+        let run = [];
+        const flush = () => {
+          if (run.length > 1) layers.back.push({ ...b, points: run });
+          run = [];
+        };
+        b.points.forEach(([x, y], k) => {
+          const p = [x + left, y + top];
+          if (onGrid(...p)) run.push(p);
+          else {
+            if (k > 0) lost++;
+            flush();
+          }
+        });
+        flush();
+      }
+      const [fx, fy, fw, fh] = this.frame;
+      return { state: { w, h, cells, done, layers, frame: [fx + left, fy + top, fw, fh] }, lost };
+    }
+
+    openCanvasDialog() {
+      const dialog = this.root.querySelector("[data-dialog=canvas]");
+      const inputs = [...dialog.querySelectorAll("[data-canvas-side]")];
+      const summary = dialog.querySelector("[data-canvas-summary]");
+      const go = dialog.querySelector("[data-action=canvas]");
+      const { gridMin, gridMax } = this.data;
+      const sides = () =>
+        Object.fromEntries(inputs.map((el) => [el.dataset.canvasSide, Math.trunc(Number(el.value)) || 0]));
+      const update = () => {
+        const s = sides();
+        const w = this.w + s.left + s.right;
+        const h = this.h + s.top + s.bottom;
+        const ok = w >= gridMin && h >= gridMin && w <= gridMax && h <= gridMax;
+        let text = `${this.w} × ${this.h} becomes ${w} × ${h} stitches.`;
+        if (!ok) text = `A pattern must be ${gridMin} to ${gridMax} stitches each way; that would be ${w} × ${h}.`;
+        else if (s.top || s.right || s.bottom || s.left) {
+          const { lost } = this.resizedState(s.top, s.right, s.bottom, s.left);
+          if (lost) text += ` ${lost.toLocaleString("en-GB")} stitch${lost === 1 ? "" : "es"} fall outside and will go.`;
+        }
+        summary.textContent = text;
+        go.disabled = !ok || !(s.top || s.right || s.bottom || s.left);
+      };
+      for (const el of inputs) {
+        el.value = "0";
+        el.oninput = update;
+      }
+      go.onclick = () => {
+        const s = sides();
+        this.resizeCanvas(s.top, s.right, s.bottom, s.left);
+        dialog.close();
+      };
+      update();
+      dialog.showModal();
+    }
+
+    resizeCanvas(top, right, bottom, left) {
+      if (this.stroke) this.endStroke();
+      const before = this.canvasState();
+      const { state, lost } = this.resizedState(top, right, bottom, left);
+      this.setCanvas(state);
+      this.pushStep({ kind: "canvas", before, after: this.canvasState() });
+      this.fit();
+      this.say(
+        `The canvas is now ${this.w} × ${this.h} stitches.` +
+          (lost ? ` ${lost.toLocaleString("en-GB")} stitch${lost === 1 ? "" : "es"} fell outside.` : ""),
+      );
     }
 
     updateCursor() {
       let cursor = "crosshair";
       if (this.gesture?.kind === "pan") cursor = "grabbing";
       else if (this.spaceDown) cursor = "grab";
-      else if (this.tool === "picker" || this.tool === "fill") cursor = "cell";
+      else if (this.tool === "picker" || this.tool === "fill" || this.tool === "wand") cursor = "cell";
       else if (this.floating) cursor = "move";
       this.canvas.style.cursor = cursor;
     }
@@ -1688,11 +2510,17 @@
       if (e.button !== 0) return;
       const cell = this.cellAt(e.clientX, e.clientY);
       this.trackPoint(e.clientX, e.clientY);
-      if (this.tool === "select" || this.floating) {
+      // Alt and click picks up a colour without leaving the tool.
+      if (e.altKey && !this.selecting() && !this.floating) {
+        const picked = this.pickAt(cell);
+        if (picked >= 0) this.setColour(picked);
+        return;
+      }
+      if (this.selecting() || this.floating) {
         if (this.selectDown(cell, e)) this.drawing = e.pointerId;
         return;
       }
-      if (this.startTool(cell)) this.drawing = e.pointerId;
+      if (this.startTool(cell, e)) this.drawing = e.pointerId;
     }
 
     onPointerMove(e) {
@@ -1720,8 +2548,10 @@
       }
       const c = this.cellAt(e.clientX, e.clientY);
       if (this.trackPoint(e.clientX, e.clientY)) this.requestRender();
-      if (this.tool === "select" || this.floating) {
+      if (this.selecting() || this.floating) {
         this.selectMove(c, e, this.drawing === e.pointerId);
+      } else if (this.drawing === e.pointerId && this.shapeDrag) {
+        this.moveShape(c, e.shiftKey);
       } else if (this.drawing === e.pointerId && this.stroke) {
         const samples = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
         for (const s of samples.length ? samples : [e]) {
@@ -1741,8 +2571,10 @@
       this.pointers.delete(e.pointerId);
       if (this.drawing === e.pointerId) {
         this.drawing = null;
-        if (this.tool === "select" || this.floating) this.selectUp(this.cellAt(e.clientX, e.clientY));
+        if (this.selecting() || this.floating) this.selectUp(this.cellAt(e.clientX, e.clientY));
+        else if (this.shapeDrag) this.commitShape();
         else this.endStroke();
+        this.doneMarking = null;
       }
       if (this.gesture && (this.gesture.kind === "pan" || this.pointers.size < 2)) {
         // Lifting one finger of a pinch ends it; the other finger does not start painting.
@@ -1821,9 +2653,15 @@
         else if (key === "escape") this.cancelFloating();
         else if (key === "h") this.flipFloating(true);
         else if (key === "v") this.flipFloating(false);
+        else if (key === "r") this.rotateFloating(!e.shiftKey);
         else if (key === " ") return this.onSpace(e, t);
         else return;
         e.preventDefault();
+        return;
+      }
+      if (this.selection && this.selecting() && key === "r") {
+        e.preventDefault();
+        this.rotateFloating(!e.shiftKey);
         return;
       }
       if (this.selection && (key === "delete" || key === "backspace")) {
@@ -1845,16 +2683,25 @@
         this.onSpace(e, t);
         return;
       }
+      if (this.shapeDrag && key === "escape") {
+        e.preventDefault();
+        this.shapeDrag = null;
+        this.say("");
+        this.requestRender();
+        return;
+      }
       if (this.line && (key === "enter" || key === "escape")) {
         e.preventDefault();
         this.finishLine();
         return;
       }
       const tools = {
-        p: "paint", e: "erase", f: "fill", i: "picker", s: "select",
-        h: "half", q: "quarter", t: "three", b: "back", k: "knot",
+        p: "paint", e: "erase", f: "fill", i: "picker", s: "select", w: "wand", u: "shape",
+        h: "half", q: "quarter", t: "three", b: "back", k: "knot", d: "done",
       };
+      const mirrors = ["off", "x", "y", "xy"];
       if (tools[key]) this.setTool(tools[key]);
+      else if (key === "m") this.setMirror(mirrors[(mirrors.indexOf(this.mirror) + 1) % mirrors.length]);
       else if (["1", "2", "3"].includes(key)) this.setBrush(Number(key));
       else if (key === "+" || key === "=") this.zoomBy(ZOOM_STEP);
       else if (key === "-" || key === "_") this.zoomBy(1 / ZOOM_STEP);
@@ -1880,17 +2727,30 @@
         this.moveKeyCursor(c);
         return true;
       }
-      if (key !== "enter" || !this.keyCursor || this.tool === "select") return false;
+      if (key !== "enter" || !this.keyCursor || this.selecting()) return false;
       const c = this.keyCursor;
       this.pointerFraction = { x: c.x, y: c.y, fx: 0.25, fy: 0.25 };
       this.hoverPoint = { x: c.x, y: c.y };
-      if (this.startTool(c)) this.endStroke();
+      if (this.tool === "shape" && this.shapeDrag) {
+        // The second Enter finishes the shape the first one started.
+        this.commitShape();
+        this.describeCell(c);
+        return true;
+      }
+      if (this.tool === "shape") {
+        this.startTool(c, e);
+        this.say("Move to the other end and press Enter to draw it; Esc cancels.");
+        return true;
+      }
+      if (this.startTool(c, e)) this.endStroke();
+      this.doneMarking = null;
       this.describeCell(c);
       return true;
     }
 
     moveKeyCursor(c) {
       this.keyCursor = c;
+      if (this.shapeDrag) this.moveShape(c, false);
       this.hover = c;
       this.hoverPoint = { x: c.x, y: c.y };
       this.showPosition(c);
@@ -1961,9 +2821,53 @@
       this.selectionChanged();
     }
 
+    /** What the wand compares: a square's full stitch, or for a square of partial stitches
+     * its first thread, kept apart from full stitches of that thread. */
+    wandKeys() {
+      const keys = Int16Array.from(this.cells);
+      for (const [i, list] of this.partialAt) keys[i] = 1000 + list[0].s.t;
+      return keys;
+    }
+
+    /** Select the squares like the one clicked: those touching it, or every one. */
+    wandSelect(c, add) {
+      const keys = this.wandKeys();
+      const start = c.y * this.w + c.x;
+      const mask = add && this.selection ? Uint8Array.from(this.selection) : new Uint8Array(this.w * this.h);
+      if (this.wandEverywhere) {
+        const k = keys[start];
+        for (let i = 0; i < keys.length; i++) if (keys[i] === k) mask[i] = 1;
+      } else {
+        for (const i of floodRegion(keys, this.w, this.h, start)) mask[i] = 1;
+      }
+      this.setSelectionMask(mask);
+    }
+
+    /** Select exactly the squares set in `mask` (null or empty selects nothing). */
+    setSelectionMask(mask) {
+      let bounds = null;
+      if (mask) {
+        for (let i = 0; i < mask.length; i++) {
+          if (!mask[i]) continue;
+          const x = i % this.w;
+          const y = (i - x) / this.w;
+          if (!bounds) bounds = { x0: x, y0: y, x1: x + 1, y1: y + 1 };
+          else {
+            bounds.x0 = Math.min(bounds.x0, x);
+            bounds.y0 = Math.min(bounds.y0, y);
+            bounds.x1 = Math.max(bounds.x1, x + 1);
+            bounds.y1 = Math.max(bounds.y1, y + 1);
+          }
+        }
+      }
+      this.selection = bounds ? mask : null;
+      this.selBounds = bounds;
+      this.selectionChanged();
+    }
+
     selectAll() {
       if (this.floating) return;
-      this.setTool("select");
+      if (!this.selecting()) this.setTool("select");
       this.selectRect(0, 0, this.w, this.h, false);
     }
 
@@ -2163,7 +3067,7 @@
     startPaste() {
       const clip = this.readClipboard();
       if (!clip || this.floating) return;
-      this.setTool("select");
+      if (!this.selecting()) this.setTool("select");
       // Same place it came from, if it's this pattern and it still fits; else top left of view.
       let x = clip.x;
       let y = clip.y;
@@ -2180,7 +3084,7 @@
         ay: Math.floor(clip.h / 2),
         lifted: false,
       };
-      this.say("Click or press Enter to place. Arrows nudge, H and V flip, Esc cancels.");
+      this.say("Click or press Enter to place. Arrows nudge, H and V flip, R turns, Esc cancels.");
       this.updateControls();
       this.requestRender();
     }
@@ -2193,7 +3097,15 @@
         if (this.selection[i]) this.setCell(i, NO_STITCH);
       }
       this.clearSelectedLayers();
-      this.floating = { clip, x: clip.x, y: clip.y, ax: grab.x - clip.x, ay: grab.y - clip.y, lifted: true };
+      this.floating = {
+        clip,
+        origin: clip, // as lifted, so Cancel can select the same squares again
+        x: clip.x,
+        y: clip.y,
+        ax: grab.x - clip.x,
+        ay: grab.y - clip.y,
+        lifted: true,
+      };
       this.selection = null;
       this.selBounds = null;
       this.updateControls();
@@ -2218,12 +3130,36 @@
       this.requestRender();
     }
 
+    /** Flip and Rotate work on a selection that isn't moving yet by lifting it where it is. */
+    floatSelection() {
+      if (this.floating) return this.floating;
+      if (!this.selection) return null;
+      const b = this.selBounds;
+      this.liftSelection({ x: Math.floor((b.x0 + b.x1 - 1) / 2), y: Math.floor((b.y0 + b.y1 - 1) / 2) });
+      this.say("Turn or flip it again, drag or nudge it, then click or press Enter to place. Esc puts it back.");
+      return this.floating;
+    }
+
+    rotateFloating(cw) {
+      const f = this.floatSelection();
+      if (!f) return;
+      const { w, h } = f.clip;
+      f.clip = rotateClip(f.clip, cw);
+      // Turn about the middle, so it stays where it was.
+      f.x += Math.floor((w - h) / 2);
+      f.y += Math.floor((h - w) / 2);
+      [f.ax, f.ay] = cw ? [h - 1 - f.ay, f.ax] : [f.ay, w - 1 - f.ax];
+      this.updateControls();
+      this.requestRender();
+    }
+
     flipFloating(horizontal) {
-      const f = this.floating;
+      const f = this.floatSelection();
       if (!f) return;
       f.clip = flipClip(f.clip, horizontal);
       if (horizontal) f.ax = f.clip.w - 1 - f.ax;
       else f.ay = f.clip.h - 1 - f.ay;
+      this.updateControls();
       this.requestRender();
     }
 
@@ -2234,7 +3170,7 @@
       if (f.lifted) {
         // Put the stitches back where they were and select them again.
         this.cancelStroke();
-        this.selectClipCells(f.clip, f.clip.x, f.clip.y);
+        this.selectClipCells(f.origin, f.origin.x, f.origin.y);
       }
       this.say("");
       this.updateControls();
@@ -2403,6 +3339,10 @@
         this.liftSelection(c);
         return true;
       }
+      if (this.tool === "wand") {
+        if (this.inGrid(c)) this.wandSelect(c, e.shiftKey);
+        return false;
+      }
       const start = this.clampCell(c);
       this.selDrag = { sx: start.x, sy: start.y, ex: start.x, ey: start.y, add: e.shiftKey };
       this.requestRender();
@@ -2432,9 +3372,11 @@
       if (f) {
         if (f.lifted) {
           if (press && !press.moved) {
-            // A click inside the selection without dragging: put it back and deselect.
+            // A click inside the selection without dragging: put it back and deselect, or
+            // with the wand, select by that square afresh.
             this.cancelFloating();
-            this.clearSelection();
+            if (this.tool === "wand") this.wandSelect(press, false);
+            else this.clearSelection();
           } else {
             this.placeFloating();
           }
@@ -2580,13 +3522,32 @@
     draftData() {
       return {
         base: this.base,
-        palette: this.palette
-          .filter((t) => !t.removed)
-          .map((t) => ({ dmc: t.dmc, name: t.name, hex: t.hex, symbol: t.symbol })),
+        palette: this.savedThreads().map((t) => ({ dmc: t.dmc, name: t.name, hex: t.hex, symbol: t.symbol })),
         full: this.compactCells(),
         layers: this.compactLayers(),
         strands: { ...this.strands },
+        grid: { width: this.w, height: this.h },
+        done: this.doneList(),
+        frame: this.savedFrame(),
       };
+    }
+
+    /** The threads still in the pattern, in the thread list's order: the palette as saved. */
+    savedThreads() {
+      return this.order.map((i) => this.palette[i]).filter((t) => !t.removed);
+    }
+
+    doneList() {
+      const out = [];
+      for (let i = 0; i < this.done.length; i++) if (this.done[i]) out.push(i);
+      return out;
+    }
+
+    /** The photo's frame, or null when it covers the grid exactly. */
+    savedFrame() {
+      if (!this.hasPicture) return null; // a blank canvas has no picture to place
+      const [x, y, w, h] = this.frame;
+      return x === 0 && y === 0 && w === this.w && h === this.h ? null : [...this.frame];
     }
 
     /** The other stitch types with thread indices renumbered as saving renumbers them. */
@@ -2599,21 +3560,17 @@
       return out;
     }
 
+    /** Palette index -> index in the saved palette (the thread list's order, removed threads
+     * left out). */
     remap() {
       const remap = new Int16Array(this.palette.length).fill(NO_STITCH);
       let n = 0;
-      this.palette.forEach((t, i) => {
-        if (!t.removed) remap[i] = n++;
-      });
+      for (const i of this.order) if (!this.palette[i].removed) remap[i] = n++;
       return remap;
     }
 
     compactCells() {
-      const remap = new Int16Array(this.palette.length).fill(NO_STITCH);
-      let n = 0;
-      this.palette.forEach((t, i) => {
-        if (!t.removed) remap[i] = n++;
-      });
+      const remap = this.remap();
       return Array.from(this.cells, (v) => (v >= 0 ? remap[v] : NO_STITCH));
     }
 
@@ -2655,12 +3612,15 @@
       } catch {
         draft = null;
       }
+      const grid = draft?.grid || doc.grid;
       const fits =
         draft &&
         draft.base === doc.modified &&
         Array.isArray(draft.palette) &&
         Array.isArray(draft.full) &&
-        draft.full.length === doc.grid.width * doc.grid.height &&
+        Number.isInteger(grid.width) &&
+        Number.isInteger(grid.height) &&
+        draft.full.length === grid.width * grid.height &&
         draft.full.every((v) => Number.isInteger(v) && v >= NO_STITCH && v < draft.palette.length) &&
         draft.layers &&
         LAYER_KINDS.every((k) => Array.isArray(draft.layers[k])) &&
@@ -2685,12 +3645,13 @@
       const body = { view: this.view() };
       if (edits !== this.savedEdits) {
         // Only the threads still in the pattern, renumbered in order.
-        body.palette = this.palette
-          .filter((t) => !t.removed)
-          .map((t) => ({ dmc: t.dmc, symbol: t.symbol }));
+        body.palette = this.savedThreads().map((t) => ({ dmc: t.dmc, symbol: t.symbol }));
         body.full = this.compactCells();
         body.stitches = this.compactLayers();
         body.strands = { ...this.strands };
+        body.grid = { width: this.w, height: this.h };
+        body.done = this.doneList();
+        body.frame = this.savedFrame();
       }
       try {
         const response = await fetch(this.url, {
@@ -2734,6 +3695,13 @@
     deltaE2000,
     flipClip,
     flipStitch,
+    rotateClip,
+    rotateStitch,
+    shapeCells,
+    constrainEnd,
+    mirrorFlips,
+    dmcOrder,
+    colourKey,
     cornersOf,
     cornerAt,
     longLegFor,
