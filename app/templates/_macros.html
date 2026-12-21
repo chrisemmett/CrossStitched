@@ -10,3 +10,13 @@
                onkeydown="if (event.key === 'Enter') { event.preventDefault(); this.blur() }">
       </div>
 {% endmacro %}
+
+
+{# Where the stitcher is on the way from a picture to a chart. #}
+{% macro journey(current, first="Picture") %}
+<ol class="journey" aria-label="Steps">
+  {% for label in [first, "Settings", "Edit"] %}
+  <li{% if loop.index == current %} aria-current="step"{% elif loop.index < current %} class="done"{% endif %}><span class="step-num" aria-hidden="true">{{ loop.index }}</span>{{ label }}</li>
+  {% endfor %}
+</ol>
+{% endmacro %}

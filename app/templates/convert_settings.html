@@ -1,7 +1,9 @@
 {% extends "base.html" %}
+{% block step %}2{% endblock %}
 {% block title %}Settings for {{ form.name }} · CrossStitched{% endblock %}
-{% from "_macros.html" import slider_with_number %}
+{% from "_macros.html" import slider_with_number, journey %}
 {% block content %}
+{{ journey(2) }}
 <h1>New pattern</h1>
 {% if not has_threads %}
 <div class="notice notice-ok" role="status">
@@ -55,7 +57,7 @@
     </fieldset>
     <label class="choice"><input type="checkbox" name="keep_photo"{% if form.keep_photo %} checked{% endif %}> Keep the photo in the pattern file</label>
     <p class="muted hint">Handy for comparing later; makes the file bigger.</p>
-    <button type="submit">Create pattern</button>
+    <button type="submit" class="accent">Create pattern</button>
   </form>
   <section class="convert-preview" aria-labelledby="preview-heading" aria-live="polite">
     <h2 id="preview-heading">Preview <span id="preview-busy" class="busy muted">Updating…</span></h2>

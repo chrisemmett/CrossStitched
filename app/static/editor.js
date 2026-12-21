@@ -16,7 +16,8 @@
   const MINOR_GRID_MIN_CELL = 4; // below this, only every tenth line
   const UNDO_LIMIT = 200;
   const OVERLAY_ALPHA = 0.3;
-  const STAGE_COLOUR = "#E6E3DB";
+  const STAGE_COLOUR = "#E8DCCB";
+  const ACCENT = "#9A4519"; // the rust thread colour in styles.css
   const FADE = 0.78; // how far other threads fade towards white while one is highlighted
   const LONG_PRESS_MS = 550;
   const AUTOSAVE_MS = 2000; // after a change to the stitches or threads
@@ -820,7 +821,7 @@
       if (!hexOf && (this.tool === "back" || this.tool === "knot") && this.hoverPoint && !this.gesture) {
         ctx.beginPath();
         ctx.arc(px(this.hoverPoint.x), py(this.hoverPoint.y), Math.max(3 * this.dpr, cs * 0.12), 0, Math.PI * 2);
-        ctx.strokeStyle = "#0F6B66";
+        ctx.strokeStyle = ACCENT;
         ctx.lineWidth = Math.max(2, 2 * this.dpr);
         ctx.stroke();
       }
@@ -1417,7 +1418,7 @@
       if (this.tool !== "paint" && this.tool !== "erase") return;
       const start = Math.floor((this.brush - 1) / 2);
       const ctx = this.ctx;
-      ctx.strokeStyle = this.tool === "erase" ? "#B3261E" : "#0F6B66";
+      ctx.strokeStyle = this.tool === "erase" ? "#B3261E" : ACCENT;
       ctx.lineWidth = Math.max(2, Math.round(2 * this.dpr));
       const x = c.x - start;
       const y = c.y - start;
