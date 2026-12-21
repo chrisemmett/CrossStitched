@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+import app.core.colour as colour_module
 from app.core.colour import ciede2000, hex_to_rgb, hexes_to_lab, nearest, rgb_to_lab
 from app.core.dmc import reference
 
@@ -59,3 +60,16 @@ def test_nearest_handles_more_colours_than_one_chunk(dmc_lab: np.ndarray) -> Non
     rng = np.random.default_rng(3)
     colours = rgb_to_lab(rng.integers(0, 256, (9000, 3), dtype=np.uint8))
     np.testing.assert_array_equal(nearest(colours, dmc_lab), brute_force(colours, dmc_lab))
+
+
+def test_nearest_threaded_matches_serial(
+    dmc_lab: np.ndarray, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Matching chunks on several threads gives exactly the one-thread answer."""
+    rng = np.random.default_rng(7)
+    colours = rgb_to_lab(
+        rng.integers(0, 256, size=(3 * colour_module._CHUNK + 5, 3), dtype=np.uint8)
+    )
+    threaded = nearest(colours, dmc_lab)
+    monkeypatch.setattr(colour_module, "_WORKERS", 1)
+    np.testing.assert_array_equal(threaded, nearest(colours, dmc_lab))
