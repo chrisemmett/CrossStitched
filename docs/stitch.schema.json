@@ -162,7 +162,21 @@
       "required": ["thumbnail"],
       "properties": {
         "thumbnail": { "$ref": "#/$defs/image", "description": "At most 400 px on its long edge." },
-        "image": { "$ref": "#/$defs/image", "description": "Optional original photo, at most 2,000 px on its long edge." }
+        "image": { "$ref": "#/$defs/image", "description": "Optional original photo, at most 2,000 px on its long edge." },
+        "frame": {
+          "type": "array",
+          "description": "Where the picture sits, in stitches: [x, y, width, height] from the grid's top left. Absent means it covers the grid exactly; it differs once the canvas has been resized.",
+          "prefixItems": [{ "type": "integer" }, { "type": "integer" }, { "type": "integer", "minimum": 1 }, { "type": "integer", "minimum": 1 }],
+          "minItems": 4,
+          "maxItems": 4
+        }
+      }
+    },
+    "progress": {
+      "type": "object",
+      "description": "What has been stitched so far.",
+      "properties": {
+        "full": { "type": "array", "description": "Cells whose full stitch is done, as indices into stitches.full, each once.", "items": { "type": "integer", "minimum": 0 } }
       }
     }
   },

@@ -190,3 +190,33 @@ def convert(rgba: RGBA, threads: Sequence[DmcShade], settings: ConvertSettings) 
         confetti=confetti_score(final),
         notes=notes,
     )
+
+
+def place_in_frame(
+    result: ConversionResult, frame: tuple[int, int, int, int], width: int, height: int
+) -> ConversionResult:
+    """A conversion of a picture that sits at `frame` (x, y, width, height, in stitches) on a
+    `width` × `height` grid, as after the canvas was resized: the converted grid is moved
+    there, anything off the grid is dropped and squares outside the picture stay empty.
+    Threads left with no stitches are dropped from the palette.
+    """
+    fx, fy, fw, fh = frame
+    if result.grid.shape != (fh, fw):
+        raise ValueError("The conversion is not the size of the picture's frame.")
+    grid = np.full((height, width), NO_STITCH, dtype=np.int16)
+    x0, y0 = max(fx, 0), max(fy, 0)
+    x1, y1 = min(fx + fw, width), min(fy + fh, height)
+    if x1 > x0 and y1 > y0:
+        grid[y0:y1, x0:x1] = result.grid[y0 - fy : y1 - fy, x0 - fx : x1 - fx]
+    used = np.unique(grid[grid != NO_STITCH])
+    remap = np.full(max(len(result.palette), 1), NO_STITCH, dtype=np.int64)
+    remap[used] = np.arange(len(used))
+    grid = np.where(grid == NO_STITCH, NO_STITCH, remap[np.maximum(grid, 0)]).astype(np.int16)
+    counts = np.bincount(grid[grid != NO_STITCH], minlength=len(used))
+    return ConversionResult(
+        grid=grid,
+        palette=[result.palette[i] for i in used],
+        counts=[int(c) for c in counts],
+        confetti=confetti_score(grid),
+        notes=result.notes,
+    )

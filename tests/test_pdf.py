@@ -258,3 +258,10 @@ def test_key_counts_every_kind_of_stitch() -> None:
     added = [e.stitches - b.stitches for e, b in zip(entries, base, strict=True)]
     # Four full stitches became four partials, plus 11 + 5 backstitches and a knot.
     assert sum(added) == -4 + 4 + 16 + 1
+
+
+def test_chart_marks_the_centre() -> None:
+    text = all_text(chart_pdf(make_pattern(30, 20, 3)))
+    assert b"Arrows on the edges" in text
+    # One chart page, so one dashed centre line each way, drawn in one dash setting.
+    assert len(re.findall(rb"\[2\.2 1\.6\] 0 d", text)) == 1

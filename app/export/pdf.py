@@ -387,6 +387,10 @@ class ChartWriter:
         if legend:
             sentence = "; ".join(legend)
             text.append(sentence[0].upper() + sentence[1:] + ".")
+        text.append(
+            "Arrows on the edges of the chart, and the dashed lines between them, mark the "
+            "centre of the design: a good place to start."
+        )
         text.append(SKEIN_NOTE.format(per_skein=self.per_skein))
         return [line for para in text for line in self.wrap(para, 8, width)]
 
@@ -412,6 +416,13 @@ class ChartWriter:
             faded = np.repeat(grey[..., None], 3, axis=2)
         self.image(faded, x0, y_top - p.height * scale, p.width * scale, p.height * scale)
         self.c.setStrokeColor(black)
+        self.c.setLineWidth(0.6)
+        self.c.setDash(2.2, 1.6)
+        centre_x = x0 + p.width / 2 * scale
+        centre_y = y_top - p.height / 2 * scale
+        self.c.line(centre_x * mm, y_top * mm, centre_x * mm, (y_top - p.height * scale) * mm)
+        self.c.line(x0 * mm, centre_y * mm, (x0 + p.width * scale) * mm, centre_y * mm)
+        self.c.setDash()
         self.c.setLineWidth(1.2)
         for t in self.tiles:
             left, right = x0 + t.x0 * scale, x0 + t.x1 * scale
@@ -522,6 +533,8 @@ class ChartWriter:
                 y = (gy - j * cell) * mm
                 c.line(left, y, right, y)
 
+        self.centre_marks(t, gx, gy)
+
         # Numbers on all four edges, at every tenth line.
         c.setFillColor(black)
         for i in range(cols + 1):
@@ -536,6 +549,48 @@ class ChartWriter:
                 y = gy - j * cell - 0.8
                 self.text(gx - 0.8, y, str(n), 6, align="right")
                 self.text(gx + cols * cell + 0.8, y, str(n), 6)
+
+    def centre_marks(self, t: Tile, gx: float, gy: float) -> None:
+        """The design's centre, where it falls on this page: a dashed line across the chart
+        and an arrow at each end, out past the row and column numbers so they never meet."""
+        p, c, cell = self.p, self.c, self.cell
+        cols, rows = t.x1 - t.x0, t.y1 - t.y0
+        cx, cy = p.width / 2, p.height / 2
+        across = t.x0 <= cx <= t.x1
+        down = t.y0 <= cy <= t.y1
+        c.setStrokeColor(black)
+        c.setFillColor(black)
+        c.setLineWidth(0.6)
+        c.setDash(2.2, 1.6)
+        if across:
+            x = gx + (cx - t.x0) * cell
+            c.line(x * mm, gy * mm, x * mm, (gy - rows * cell) * mm)
+        if down:
+            y = gy - (cy - t.y0) * cell
+            c.line(gx * mm, y * mm, (gx + cols * cell) * mm, y * mm)
+        c.setDash()
+
+        size = 1.8  # arrow length, mm
+
+        def arrow(tip_x: float, tip_y: float, dx: float, dy: float) -> None:
+            """A filled triangle pointing along (dx, dy), its tip at the point, in mm."""
+            bx, by = tip_x - dx * size, tip_y - dy * size
+            half = size * 0.6
+            path = c.beginPath()
+            path.moveTo(tip_x * mm, tip_y * mm)
+            path.lineTo((bx - dy * half) * mm, (by - dx * half) * mm)
+            path.lineTo((bx + dy * half) * mm, (by + dx * half) * mm)
+            path.close()
+            c.drawPath(path, stroke=0, fill=1)
+
+        if across:
+            x = gx + (cx - t.x0) * cell
+            arrow(x, gy + 3.8, 0, -1)
+            arrow(x, gy - rows * cell - 3.8, 0, 1)
+        if down:
+            y = gy - (cy - t.y0) * cell
+            arrow(gx - 5.2, y, 1, 0)
+            arrow(gx + cols * cell + 5.2, y, -1, 0)
 
     def draw_layers(self, t: Tile, gx: float, gy: float) -> None:
         """Partial stitches, backstitch and knots, in that order, on one chart page."""
