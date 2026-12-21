@@ -2848,6 +2848,126 @@ input[type="search"]::-webkit-search-cancel-button {
   }
 }
 
+/* Editor on a phone: one column. The tools become a strip that scrolls
+   sideways, and the page itself scrolls so the pattern keeps a usable height. */
+@media (width < 40rem) {
+  main.editor-page {
+    height: auto;
+    padding: 0.5rem 0.5rem 0;
+  }
+
+  .editor {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas:
+      "heading"
+      "bar"
+      "tools"
+      "main"
+      "threads"
+      "status";
+    gap: 0.5rem;
+  }
+
+  .editor-heading {
+    gap: 0.25rem 1rem;
+  }
+
+  .editor-heading h1 {
+    font-size: 1.2rem;
+  }
+
+  .editor-links {
+    font-size: 0.85rem;
+  }
+
+  .editor-bar {
+    justify-content: center;
+    padding: 0.35rem;
+  }
+
+  .editor-bar,
+  .editor-bar .bar-group {
+    gap: 0.35rem;
+  }
+
+  /* One flow, so the buttons pack into as few rows as they can. */
+  .editor-bar .bar-group {
+    display: contents;
+  }
+
+  /* Pinch zooms on a phone; the level and Fit stay. */
+  .editor-bar .zoom [data-control="zoom-in"],
+  .editor-bar .zoom [data-control="zoom-out"] {
+    display: none;
+  }
+
+  .editor-bar button.secondary {
+    padding: 0 0.75rem;
+  }
+
+  .editor-bar .bar-menu summary {
+    padding-inline: 0.65rem;
+  }
+
+  /* A line of its own under the buttons, small, so they get two rows at most. */
+  .save-status {
+    order: 1;
+    flex-basis: 100%;
+    padding: 0;
+    text-align: center;
+    font-size: 0.75rem;
+    line-height: 1.2;
+  }
+
+  .editor-tools {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 3.2rem;
+    max-height: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    /* A fade at the right edge says there is more to scroll to. */
+    mask-image: linear-gradient(to right, #000 calc(100% - 1.75rem), transparent);
+  }
+
+  .editor-tools .tool {
+    width: 3.2rem;
+    height: 3.2rem;
+    gap: 0.1rem;
+    font-size: 0.64rem;
+  }
+
+  .brush-sizes {
+    grid-column: auto / span 3;
+    grid-template-columns: repeat(3, 3.2rem);
+    border-top: 0;
+    border-left: 1px solid var(--line);
+    padding: 0 0 0 0.3rem;
+    margin: 0;
+  }
+
+  .editor-tools .brush {
+    height: 3.2rem;
+  }
+
+  .editor-stage {
+    flex: none;
+    height: min(62dvh, 34rem);
+  }
+
+  .editor-threads {
+    max-height: 22rem;
+  }
+
+  .thread-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
