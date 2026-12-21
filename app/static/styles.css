@@ -807,7 +807,6 @@ fieldset.field {
 .panel,
 .pattern-card,
 .empty-state,
-.pattern-figure,
 .table-wrap,
 .notice,
 .editor-tools,
@@ -1385,86 +1384,15 @@ fieldset.field {
   font-size: 1.05rem;
 }
 
-.convert {
-  display: grid;
-  grid-template-columns: minmax(17rem, 21rem) 1fr;
-  gap: 2rem;
-  align-items: start;
-}
-
-@media (width < 50rem) {
-  .convert {
-    grid-template-columns: 1fr;
-  }
-}
-
-.convert-settings {
-  margin: 0;
-  position: sticky;
-  top: calc(var(--header-h) + var(--header-gap) * 2);
-}
-
-@media (width < 50rem) {
-  .convert-settings {
-    position: static;
-  }
-}
-
-.convert-settings input:not([type="checkbox"], [type="radio"]),
-.convert-settings select {
-  width: 100%;
-}
-
-.convert-settings > button[type="submit"],
-.convert-settings .form-actions {
-  margin-top: 0.75rem;
-}
-
-.convert-settings > button[type="submit"] {
-  width: 100%;
-}
-
-.convert-preview > h2:first-child {
-  margin-top: 1.25rem;
-  display: flex;
-  align-items: baseline;
-  gap: 0.75rem;
-}
-
-.range-row,
-.trim-row {
+.range-row {
   display: flex;
   align-items: center;
   gap: 0.6rem;
 }
 
-.range-row input[type="range"],
-.trim-row input[type="range"] {
+.range-row input[type="range"] {
   flex: 1;
   min-width: 0;
-}
-
-.convert-settings .range-row input[type="number"] {
-  width: 4.75rem;
-  flex: none;
-  min-height: 2.4rem;
-  padding: 0 0.5rem;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.trim-row label {
-  width: 4rem;
-  font-size: 0.92rem;
-}
-
-.range-row output,
-.trim-row output {
-  min-width: 2.5rem;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  font-size: 0.9rem;
-  color: var(--muted);
 }
 
 .busy {
@@ -1505,54 +1433,6 @@ fieldset.field {
 .htmx-request #preview,
 #preview.htmx-request {
   opacity: 0.6;
-}
-
-.preview-images {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
-}
-
-@media (width < 36rem) {
-  .preview-images {
-    grid-template-columns: 1fr;
-  }
-}
-
-.preview-images figure,
-.pattern-figure {
-  margin: 0;
-}
-
-.preview-images figure {
-  background: var(--glass-strong);
-  border: 1px solid var(--glass-edge);
-  border-radius: var(--radius-lg);
-  padding: 0.6rem;
-  box-shadow: var(--glass-shine), var(--shadow);
-}
-
-.preview-images figcaption {
-  font-size: 0.82rem;
-  margin-top: 0.5rem;
-  line-height: 1.35;
-}
-
-.crop-frame {
-  position: relative;
-  overflow: hidden;
-  line-height: 0;
-  border-radius: 12px;
-}
-
-.crop-frame img {
-  width: 100%;
-}
-
-.crop-box {
-  position: absolute;
-  outline: 2px solid #fff;
-  box-shadow: 0 0 0 100vmax rgb(0 0 0 / 50%);
 }
 
 .stitch-image {
@@ -1609,6 +1489,15 @@ fieldset.field {
 
 .studio-main h2 {
   margin-top: 1.75rem;
+}
+
+.aside-warning {
+  margin: 0.9rem 0 0;
+  font-size: 0.88rem;
+}
+
+.aside-warning p {
+  margin-bottom: 0.5rem;
 }
 
 .aside-note {
@@ -1694,7 +1583,7 @@ main > .eyebrow:first-child {
 }
 
 /* Bits that only make sense while the original is showing. */
-.stage[data-view="preview"] [data-show-for="original"] {
+.stage:not([data-view="original"]) [data-show-for="original"] {
   display: none;
 }
 
@@ -1779,7 +1668,7 @@ main > .eyebrow:first-child {
   view-transition-name: stitched;
 }
 
-.frame > .frame-preview.stitch-image {
+.frame > .stitch-image {
   inset: 0;
   width: 100%;
   height: 100%;
@@ -1799,14 +1688,21 @@ main > .eyebrow:first-child {
   transition: opacity 0.35s var(--ease);
 }
 
-.stage[data-view="original"] .frame-preview,
-.stage[data-view="original"] .frame-clear,
-.stage[data-view="preview"] .frame-original {
+/* Each view shows its own picture; the others fade out of the way. */
+.stage:not([data-view="preview"]) .frame-preview,
+.stage:not([data-view="preview"]) .frame-clear,
+.stage:not([data-view="original"]) .frame-original,
+.stage:not([data-view="now"]) .frame-now {
   opacity: 0;
   pointer-events: none;
 }
 
-.stage[data-view="preview"] .marquee {
+.frame-now {
+  image-rendering: pixelated;
+  box-shadow: 0 6px 24px rgb(58 30 12 / 26%);
+}
+
+.stage:not([data-view="original"]) .marquee {
   opacity: 0;
   visibility: hidden;
 }
@@ -1830,7 +1726,7 @@ main > .eyebrow:first-child {
   box-shadow: none;
 }
 
-.stage[data-view="preview"] .crop-shade-clip {
+.stage:not([data-view="original"]) .crop-shade-clip {
   opacity: 0;
 }
 
@@ -1931,24 +1827,6 @@ main > .eyebrow:first-child {
 }
 
 /* Pattern page */
-
-.pattern-figure {
-  display: grid;
-  place-items: center;
-  padding: 2.5rem;
-  margin: 1.5rem 0;
-  border-radius: var(--radius-lg);
-}
-
-.pattern-figure .stitch-image {
-  border: 0;
-  border-radius: 4px;
-  box-shadow: 0 6px 30px rgb(58 30 12 / 28%);
-}
-
-.chart-options {
-  margin: 1.5rem 0;
-}
 
 .chart-form {
   display: flex;
@@ -2895,10 +2773,6 @@ input[type="search"]::-webkit-search-cancel-button {
 
   .panel {
     padding: 0.25rem 1.1rem 1.25rem;
-  }
-
-  .pattern-figure {
-    padding: 1rem;
   }
 }
 
