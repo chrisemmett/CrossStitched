@@ -9,7 +9,7 @@ PALETTE = hexes_to_lab(["#000000", "#FFFFFF", "#CC0000", "#00AA00", "#0000CC"])
 
 
 def naive_reduce(colours, weights, palette, n):
-    """The rule from CLAUDE.md, written as plainly as possible."""
+    """The reduction rule, written as plainly as possible."""
     active = list(range(len(palette)))
 
     def match(c):

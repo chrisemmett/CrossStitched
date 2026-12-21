@@ -1,5 +1,5 @@
 // CrossStitched editor: full stitches on an HTML canvas.
-// Plain JavaScript, no framework, no build step (see CLAUDE.md).
+// Plain JavaScript, no framework, no build step.
 //
 // The pattern is a grid of palette indices, -1 for no stitch. Every edit goes
 // through setCell, so a cell can only ever hold a palette index or -1.
