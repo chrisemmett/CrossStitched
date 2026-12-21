@@ -20,6 +20,7 @@
   const ACCENT = "#9A4519"; // the rust thread colour in styles.css
   const FADE = 0.78; // how far other threads fade towards white while one is highlighted
   const LONG_PRESS_MS = 550;
+  const THREADS_KEY = "crossstitched-threads";
   const AUTOSAVE_MS = 2000; // after a change to the stitches or threads
   const VIEW_SAVE_MS = 5000; // after only a zoom or scroll
   const RETRY_MS = 10000; // after a save that failed
@@ -1067,12 +1068,14 @@
       const menu = row.querySelector(".thread-menu");
       menu.setAttribute("aria-label", `Options for DMC ${t.dmc} ${t.name}`);
       menu.title = "Highlight, replace or remove";
+      pick.title = `${t.dmc} ${t.name}`;
       pick.addEventListener("click", () => {
         if (row.dataset.longPressed) {
           delete row.dataset.longPressed;
           return;
         }
         this.setColour(i);
+        if (this.threadsSheet()) this.setThreadsOpen(false, false);
       });
       menu.addEventListener("click", () => this.openThreadDialog(i));
       row.addEventListener("contextmenu", (e) => {
@@ -1901,7 +1904,12 @@
       on("open-similar", "click", () => this.openSimilarDialog());
       on("open-tidy", "click", () => this.openTidyDialog());
       on("open-canvas", "click", () => this.openCanvasDialog());
-      on("open-help", "click", () => this.root.querySelector("[data-dialog=help]").showModal());
+      const help = () => this.root.querySelector("[data-dialog=help]").showModal();
+      on("open-help", "click", help);
+      on("open-help-menu", "click", help);
+      on("fit-menu", "click", () => this.fit());
+      on("threads-toggle", "click", () => this.setThreadsOpen(root.dataset.threads !== "open", true));
+      this.initThreadsPanel();
       // A bar menu closes once a button in it is chosen, on a click elsewhere,
       // or when another opens. The View menu stays open while boxes are ticked.
       const menus = [...root.querySelectorAll("[data-menu]")];
@@ -2468,7 +2476,51 @@
     }
 
     setStatus(text) {
-      if (this.statusEl) this.statusEl.textContent = text;
+      if (!this.statusEl) return;
+      this.statusEl.textContent = text;
+      // Small screens show only what needs reading: the Save button already
+      // says whether there are unsaved changes.
+      const routine = { "All changes saved": "saved", "Unsaved changes": "busy", "Saving…": "busy" };
+      this.statusEl.dataset.state = routine[text] || "note";
+    }
+
+    // The threads panel: open with names, counts and options, or closed to a
+    // strip of swatches that leaves the room to the pattern. On a phone the
+    // open panel is a sheet over the pattern, so it always starts closed there.
+
+    threadsSheet() {
+      return matchMedia("(width < 40rem)").matches;
+    }
+
+    setThreadsOpen(open, remember) {
+      this.root.dataset.threads = open ? "open" : "closed";
+      const toggle = this.root.querySelector("[data-control=threads-toggle]");
+      if (toggle) toggle.setAttribute("aria-expanded", String(open));
+      if (remember && !this.threadsSheet()) {
+        try {
+          localStorage.setItem(THREADS_KEY, open ? "open" : "closed");
+        } catch {
+          // Private browsing: the choice lasts for this visit only.
+        }
+      }
+      const current = this.palette?.[this.colour]?.row;
+      if (current) current.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+
+    initThreadsPanel() {
+      let stored = null;
+      try {
+        stored = localStorage.getItem(THREADS_KEY);
+      } catch {
+        // No storage: fall back to the screen size.
+      }
+      const roomy = matchMedia("(width >= 62rem) and (height >= 52rem)").matches;
+      this.setThreadsOpen(!this.threadsSheet() && (stored ? stored === "open" : roomy), false);
+      const panel = this.root.querySelector(".editor-threads");
+      document.addEventListener("pointerdown", (e) => {
+        if (this.root.dataset.threads !== "open" || !this.threadsSheet()) return;
+        if (!panel.contains(e.target) && !e.target.closest("dialog")) this.setThreadsOpen(false, false);
+      });
     }
 
     // Pointer, wheel and keyboard
