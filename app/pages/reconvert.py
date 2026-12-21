@@ -58,6 +58,7 @@ def _page(
         },
         "has_photo": pattern.source.image is not None,
         "has_picture": rc.has_picture(pattern),
+        "image": _image(pattern),
     }
     return templates.TemplateResponse(request, "reconvert.html", context, status_code=status_code)
 

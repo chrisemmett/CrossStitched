@@ -22,9 +22,11 @@
 {% endmacro %}
 
 {# The switch at the top of a stage: the original picture or the stitched one. #}
-{% macro view_toggle(stitched_label) %}
+{# `now`, if given, labels a third view between them: the pattern as it is before a change. #}
+{% macro view_toggle(stitched_label, now=None) %}
 <div class="view-toggle" role="group" aria-label="Show">
   <button type="button" data-view-button="original" aria-pressed="false">Original</button>
+  {% if now %}<button type="button" data-view-button="now" aria-pressed="false">{{ now }}</button>{% endif %}
   <button type="button" data-view-button="preview" aria-pressed="true">{{ stitched_label }}</button>
 </div>
 {% endmacro %}
