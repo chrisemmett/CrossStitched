@@ -1928,46 +1928,20 @@ main.editor-page {
 .editor {
   height: 100%;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) 18rem;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas:
-    "heading heading heading"
+    "bar bar bar"
     "tools main threads"
     "status status status";
   gap: 0.75rem;
 }
 
-.editor-heading {
-  grid-area: heading;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.5rem 1.5rem;
-}
-
-.editor-heading h1 {
-  margin: 0;
-  font-size: 1.6rem;
-  letter-spacing: -0.02em;
-}
-
-.editor-links {
-  display: flex;
-  gap: 1.1rem;
-  font-size: 0.92rem;
-}
-
-.editor-links a {
-  text-decoration: none;
-  font-weight: 500;
-}
-
-.editor-links a:hover {
-  text-decoration: underline;
-}
-
 .editor-tools {
   grid-area: tools;
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: grid;
   grid-template-columns: repeat(2, 3.6rem);
   gap: 0.3rem;
@@ -2035,6 +2009,26 @@ main.editor-page {
   justify-content: center;
 }
 
+.tool-mirror {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  border-top: 1px solid var(--line);
+  padding: 0.4rem 0.1rem 0.1rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.tool-mirror select {
+  width: 100%;
+  min-height: 2.2rem;
+  padding-inline: 0.45rem 1.4rem;
+  font-size: 0.8rem;
+  background-position: right 0.35rem center;
+}
+
 .brush-dot {
   display: block;
   background: currentcolor;
@@ -2054,9 +2048,11 @@ main.editor-page {
 }
 
 .editor-bar {
+  grid-area: bar;
+  position: relative;
+  z-index: 5;
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
   align-items: center;
   gap: 0.5rem 1rem;
   padding: 0.4rem 0.5rem;
@@ -2070,8 +2066,69 @@ main.editor-page {
   gap: 0.5rem 0.9rem;
 }
 
-.bar-group:first-child {
+.bar-title,
+.bar-history {
   gap: 0.35rem 0.4rem;
+}
+
+/* The pattern's name gives way first when the bar runs short of room. */
+.bar-title {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.bar-title h1 {
+  margin: 0 0.6rem 0 0.1rem;
+  max-width: 16rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 1.25rem;
+  letter-spacing: -0.015em;
+}
+
+.bar-view {
+  margin-left: auto;
+}
+
+.editor-bar a.icon-button {
+  color: var(--ink);
+}
+
+.editor-bar .compare svg {
+  display: none;
+  flex: none;
+}
+
+.bar-title .icon-button {
+  flex: none;
+}
+
+.menu-short,
+.editor-bar .phone-only,
+.editor-bar .narrow-only {
+  display: none;
+}
+
+.bar-menu-items .menu-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.4rem;
+  padding: 0 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: rgb(255 252 247 / 60%);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 0.88rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.bar-menu-items .menu-link:hover {
+  background: rgb(255 255 255 / 70%);
 }
 
 .editor-bar .icon-button {
@@ -2115,6 +2172,10 @@ main.editor-page {
 .editor-bar [data-control="save"]:not(:disabled):hover {
   background: linear-gradient(180deg, #c4652f, var(--accent));
   color: #fff8ef;
+}
+
+.compare-short {
+  display: none;
 }
 
 .save-status {
@@ -2201,10 +2262,21 @@ main.editor-page {
   outline: none;
 }
 
-.editor-help {
-  margin: 0;
-  font-size: 0.78rem;
-  line-height: 1.45;
+.editor-bar .help-button {
+  border: 1px solid var(--line-strong);
+  background: rgb(255 252 247 / 60%);
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.help-dialog ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.2rem;
+  line-height: 1.5;
+}
+
+.help-dialog li + li {
+  margin-top: 0.4rem;
 }
 
 .editor-message {
@@ -2214,7 +2286,7 @@ main.editor-page {
 }
 
 .editor-message:empty {
-  min-height: 0;
+  display: none;
 }
 
 .tool-options,
@@ -2276,21 +2348,96 @@ main.editor-page {
 
 .editor-threads {
   grid-area: threads;
+  width: 18rem;
   min-height: 0;
   overflow: auto;
   border-radius: var(--radius-lg);
   padding: 0 0.75rem 0.9rem;
 }
 
-.editor-threads h2 {
+.threads-head {
   position: sticky;
   top: 0;
   z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
   margin: 0 -0.75rem 0.25rem;
-  padding: 0.85rem 0.75rem 0.4rem;
-  font-size: 1.2rem;
+  padding: 0.6rem 0.5rem 0.35rem 0.75rem;
   background: linear-gradient(rgb(250 242 232 / 96%), rgb(250 242 232 / 88%));
-  backdrop-filter: blur(8px);
+}
+
+.editor-threads h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.editor-threads .threads-toggle {
+  flex: none;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-2);
+}
+
+.editor-threads .threads-toggle:hover {
+  filter: none;
+  background: rgb(255 255 255 / 70%);
+  color: var(--ink);
+}
+
+.threads-toggle span {
+  display: flex;
+}
+
+.threads-toggle .when-closed,
+[data-threads="closed"] .threads-toggle .when-open {
+  display: none;
+}
+
+[data-threads="closed"] .threads-toggle .when-closed {
+  display: flex;
+}
+
+/* Closed: a swatch and its DMC number for each thread, nothing else. Names,
+   counts and the options come back when the panel opens; press and hold, or
+   right-click, still opens a thread's options. */
+[data-threads="closed"] .editor-threads {
+  width: auto;
+  padding: 0 0.3rem 0.4rem;
+  scrollbar-width: none;
+}
+
+[data-threads="closed"] .threads-head {
+  justify-content: center;
+  margin: 0 -0.3rem;
+  padding: 0.35rem 0.3rem 0.2rem;
+}
+
+[data-threads="closed"] :is(.threads-head h2, .threads-extra, .thread-menu, .thread-count, .flag, [data-name]) {
+  display: none;
+}
+
+[data-threads="closed"] .editor-threads .thread {
+  flex-direction: column;
+  gap: 0.1rem;
+  width: 3.3rem;
+  padding: 0.3rem 0.1rem 0.2rem;
+  text-align: center;
+  font-size: 0.68rem;
+  line-height: 1.2;
+}
+
+[data-threads="closed"] .thread-name {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .editor-threads .current {
@@ -2703,52 +2850,6 @@ input[type="search"]::-webkit-search-cancel-button {
   }
 }
 
-/* Narrower than a laptop (iPad in portrait): the threads move under the
-   pattern so the canvas keeps most of the width. */
-@media (width < 62rem) {
-  main.editor-page {
-    padding: 0.6rem 0.75rem 0;
-  }
-
-  .editor {
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto auto;
-    grid-template-areas:
-      "heading heading"
-      "tools main"
-      "threads threads"
-      "status status";
-    gap: 0.6rem;
-  }
-
-  .editor-threads {
-    max-height: clamp(10rem, 26dvh, 16rem);
-  }
-
-  .thread-list {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
-    gap: 2px 0.5rem;
-  }
-
-  .editor-threads .add-thread {
-    width: auto;
-    padding: 0 1.25rem;
-  }
-
-  .save-status {
-    min-width: 0;
-  }
-
-  .editor-help {
-    display: none;
-  }
-
-  .editor-status {
-    padding-bottom: max(0.6rem, env(safe-area-inset-bottom));
-  }
-}
-
 /* Small screens */
 
 @media (width < 40rem) {
@@ -2804,6 +2905,9 @@ input[type="search"]::-webkit-search-cancel-button {
    27 fps in Chromium with blur and 60 fps without. Over this soft backdrop the
    blur barely shows, so the editor uses slightly more opaque plain glass. */
 body:has(.editor-page) {
+  /* The editor fills the window exactly: the body's usual full-height minimum,
+     pushed down by the header's margin, would add a stray scrollbar. */
+  min-height: 0;
   --glass: rgb(255 249 241 / 78%);
   --glass-tint: rgb(255 249 241 / 64%);
 }
@@ -2886,6 +2990,17 @@ body:has(.editor-page) :is(.site-header, .editor-page *) {
 .bar-menu-items button {
   width: 100%;
   text-align: left;
+}
+
+.view-menu {
+  min-width: 15rem;
+  gap: 0.15rem;
+  padding: 0.6rem 0.8rem;
+}
+
+.view-menu .bar-label {
+  justify-content: space-between;
+  margin-bottom: 0.3rem;
 }
 
 .thread-sort {
@@ -2991,4 +3106,390 @@ body:has(.editor-page) :is(.site-header, .editor-page *) {
   margin-top: 2.5rem;
   text-align: center;
   font-size: 0.9rem;
+}
+
+/* The editor on smaller screens. The pattern is what matters, so everything
+   else gives way to it in stages: first the bar tightens, then the site header
+   goes, then the threads move under the pattern, and on a phone the tools and
+   threads become two strips along the bottom. */
+
+@media (width < 75rem) {
+  .compare-long {
+    display: none;
+  }
+
+  .compare-short {
+    display: inline;
+  }
+
+  .editor-bar .bar-group {
+    gap: 0.4rem 0.5rem;
+  }
+
+  .bar-title h1 {
+    max-width: 11rem;
+    font-size: 1.1rem;
+  }
+
+  /* The Save button already shows whether there is anything to save; only
+     news (a failed save, restored changes) takes up room. */
+  .save-status {
+    min-width: 0;
+  }
+
+  .save-status:is([data-state="saved"], [data-state="busy"]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* Tablets and short windows: the site header goes, and the bar's back arrow
+   leads out of the editor. */
+@media (width < 62rem), (height < 52rem) {
+  body:has(main.editor-page) .site-header {
+    display: none;
+  }
+
+  main.editor-page {
+    height: 100dvh;
+    padding: 0.5rem 0.6rem 0;
+  }
+
+  .editor {
+    gap: 0.5rem;
+  }
+
+  .editor-tools {
+    grid-template-columns: repeat(2, 3.2rem);
+  }
+
+  .editor-tools .tool {
+    width: 3.2rem;
+    height: 3.2rem;
+    gap: 0.1rem;
+    font-size: 0.66rem;
+  }
+
+  .editor-status {
+    flex-wrap: nowrap;
+    overflow: hidden;
+    white-space: nowrap;
+    padding: 0 0.4rem max(0.35rem, env(safe-area-inset-bottom));
+    font-size: 0.78rem;
+  }
+}
+
+/* Narrower than a laptop (a tablet held upright): the threads move under the
+   pattern, as one row of swatches when closed. */
+@media (width < 62rem) {
+  .editor {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "bar bar"
+      "tools main"
+      "threads threads"
+      "status status";
+  }
+
+  .editor-threads {
+    width: auto;
+    max-height: clamp(12rem, 34dvh, 22rem);
+  }
+
+  .thread-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+    gap: 2px 0.5rem;
+  }
+
+  .editor-threads .add-thread {
+    width: auto;
+    padding: 0 1.25rem;
+  }
+
+  [data-threads="closed"] .editor-threads {
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.25rem 0.3rem;
+    overflow: hidden;
+  }
+
+  [data-threads="closed"] .threads-head {
+    position: static;
+    margin: 0;
+    padding: 0;
+    background: none;
+  }
+
+  [data-threads="closed"] .thread-list {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: row;
+    gap: 2px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  /* Compare becomes an icon, which keeps the bar to one row. */
+  .editor-bar .compare {
+    width: 44px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .editor-bar .compare svg {
+    display: block;
+  }
+
+  .editor-bar .compare-short {
+    display: none;
+  }
+
+  /* One row always: the pattern's name shortens before anything wraps. */
+  .editor-bar {
+    flex-wrap: nowrap;
+    gap: 0.4rem;
+    padding-inline: 0.4rem;
+  }
+
+  .editor-bar .bar-group {
+    flex-wrap: nowrap;
+  }
+
+  .bar-history,
+  .bar-view {
+    flex: none;
+  }
+
+  /* News about saving floats over the top of the pattern. */
+  .save-status[data-state="note"] {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    left: 0.5rem;
+    right: 0.5rem;
+    padding: 0.4rem 0.7rem;
+    border-radius: var(--radius);
+    background: #fffaf3;
+    box-shadow: var(--shadow);
+    color: var(--ink);
+    pointer-events: none;
+  }
+
+  .bar-title h1 {
+    max-width: 9rem;
+    margin-right: 0.3rem;
+  }
+
+  .editor-bar .zoom output {
+    min-width: 2.9rem;
+  }
+
+  /* One row that scrolls sideways, so a tool's options never take two. */
+  .tool-options,
+  .selection-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    white-space: nowrap;
+  }
+
+  .tool-options > *,
+  .selection-bar > * {
+    flex: none;
+  }
+}
+
+/* Small tablets: pinch zooms, so the zoom buttons go (the level and Fit stay),
+   and Help moves into the Pattern menu. */
+@media (width < 50rem) {
+  .editor-bar .zoom [data-control="zoom-in"],
+  .editor-bar .zoom [data-control="zoom-out"],
+  .editor-bar .help-button {
+    display: none;
+  }
+
+  .editor-bar .zoom output {
+    padding-left: 0.4rem;
+  }
+
+  .editor-bar .narrow-only {
+    display: revert;
+  }
+}
+
+/* Phones: bar, pattern, threads, tools. Nothing scrolls but the two strips. */
+@media (width < 40rem) {
+  main.editor-page {
+    padding: 0.35rem 0.35rem 0;
+  }
+
+  .editor {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) 3.9rem auto;
+    grid-template-areas:
+      "bar"
+      "main"
+      "threads"
+      "tools";
+    gap: 0.35rem;
+    padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
+  }
+
+  .editor-status {
+    display: none;
+  }
+
+  .editor-main {
+    gap: 0.35rem;
+  }
+
+  .editor-stage {
+    min-height: 6rem;
+  }
+
+  /* The bar: the zoom level goes too (Fit moves into the View menu) and the
+     Pattern menu becomes a ⋯ button. */
+  .editor-bar {
+    gap: 0.25rem;
+    padding: 0.25rem;
+  }
+
+  .editor-bar .bar-group {
+    gap: 0.25rem;
+  }
+
+  .bar-title h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .editor-bar .zoom,
+  .menu-long,
+  .editor-bar .bar-menu summary:has(.menu-short)::after {
+    display: none;
+  }
+
+  .menu-short {
+    display: inline;
+  }
+
+  .editor-bar .phone-only {
+    display: revert;
+  }
+
+  .editor-bar button.secondary {
+    padding: 0 0.7rem;
+  }
+
+  .editor-bar .bar-menu summary {
+    padding-inline: 0.7rem;
+  }
+
+  .editor-bar .bar-menu summary:has(.menu-short) {
+    min-width: 40px;
+    text-align: center;
+  }
+
+  /* Menus open below the whole bar, clear of its buttons. */
+  .editor-bar .bar-menu {
+    position: static;
+  }
+
+  .editor-bar .bar-menu-items {
+    top: calc(100% + 0.35rem);
+    right: 0.25rem;
+  }
+
+  /* Tools: one strip that scrolls sideways, brush sizes and Mirror at its end. */
+  .editor-tools {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 3.2rem;
+    align-items: center;
+    max-height: none;
+    padding: 0.25rem;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    /* A fade at the right edge says there is more to scroll to. */
+    mask-image: linear-gradient(to right, #000 calc(100% - 1.75rem), transparent);
+  }
+
+  .editor-tools .tool {
+    font-size: 0.64rem;
+  }
+
+  .brush-sizes {
+    grid-column: auto / span 3;
+    grid-template-columns: repeat(3, 3.2rem);
+    border-top: 0;
+    border-left: 1px solid var(--line);
+    padding: 0 0 0 0.3rem;
+    margin: 0;
+  }
+
+  .editor-tools .brush {
+    height: 3.2rem;
+  }
+
+  .tool-mirror {
+    grid-column: auto / span 3;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.4rem;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+    padding: 0 1.75rem 0 0.6rem;
+    font-size: 0.8rem;
+  }
+
+  .tool-mirror select {
+    min-height: 44px;
+  }
+
+  /* Threads: the strip stays put; the open panel is a sheet over the pattern. */
+  [data-threads="closed"] .editor-threads {
+    height: 100%;
+  }
+
+  [data-threads="open"] .editor-threads {
+    position: fixed;
+    inset: auto 0.35rem max(0.35rem, env(safe-area-inset-bottom));
+    z-index: 30;
+    max-height: 72dvh;
+    background: #fffaf3;
+    box-shadow: 0 0 0 100vmax rgb(40 22 10 / 28%), var(--shadow);
+  }
+
+  .thread-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The narrowest phones: slightly smaller buttons keep the bar to one row. */
+@media (width < 22.5rem) {
+  .editor-bar .icon-button,
+  .editor-bar .compare {
+    width: 38px;
+  }
+
+  .editor-bar button.secondary:not(.compare),
+  .editor-bar .bar-menu summary {
+    padding-inline: 0.55rem;
+  }
 }
