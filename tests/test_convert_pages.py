@@ -137,9 +137,31 @@ def test_preview_reflects_trim(client: TestClient) -> None:
         f"/convert/{upload_id}/preview",
         data={"width": "40", "trim_left": "40", "trim_top": "20"},
     )
-    assert "inset: 20% 0% 0% 40%" in r.text
+    # The preview sits over the crop, so it lines up with the photo.
+    assert 'id="preview-image"' in r.text
+    assert "left: 40.0%; top: 20.0%" in r.text
     # 120 px wide by 96 px high once trimmed, so 40 × 32 stitches.
     assert "40 × 32 stitches" in r.text
+
+
+def test_preview_takes_a_marquee_crop(client: TestClient) -> None:
+    """The marquee sends fractions, and can crop far more than any one edge used to allow."""
+    upload_id = upload(client)
+    r = client.post(
+        f"/convert/{upload_id}/preview",
+        data={"width": "20", "trim_left": "60.5", "trim_right": "19.5", "trim_top": "70"},
+    )
+    assert r.status_code == 200
+    assert 'class="notice notice-error"' not in r.text
+    assert "left: 60.5%; top: 70.0%" in r.text
+    assert "20 × " in r.text
+
+
+def test_preview_refuses_a_crop_that_keeps_too_little(client: TestClient) -> None:
+    upload_id = upload(client)
+    r = client.post(f"/convert/{upload_id}/preview", data={"trim_left": "60", "trim_right": "40"})
+    assert "The crop must keep at least 5% of the picture each way." in r.text
+    assert 'id="preview-image"' in r.text  # cleared, so no stale preview stays on show
 
 
 def test_preview_reports_bad_settings(client: TestClient) -> None:

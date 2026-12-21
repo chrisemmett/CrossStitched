@@ -68,6 +68,7 @@ def pattern_page(request: Request, conn: Conn, pattern_id: int) -> HTMLResponse:
         "id": pattern_id,
         "pattern": pattern,
         "image": png_data_uri(image),
+        "has_picture": reconvert_api.has_picture(pattern),
         "size": finished_size(pattern.width, pattern.height, pattern.fabric.count).describe(),
         "pages": chart_pages(pattern.width, pattern.height),
         "confetti": confetti_score(pattern.full),
