@@ -228,6 +228,9 @@ def editor_page(request: Request, conn: Conn, pattern_id: int) -> HTMLResponse:
             "owned": None if full_range else [t.dmc for t in owned],
             "symbols": list(SYMBOLS),
             "maxThreads": MAX_SYMBOLS,
+            "fabricCount": pattern.fabric.count,
+            "gridMin": patterns_api.GRID_MIN,
+            "gridMax": patterns_api.GRID_MAX,
         },
     }
     return templates.TemplateResponse(request, "editor.html", context)

@@ -131,8 +131,20 @@ class View:
 
 @dataclass
 class Source:
+    """The picture. `frame` is where it sits in stitches, (x, y, width, height) from the grid's
+    top left; None means it covers the grid exactly, as it does until the canvas is resized."""
+
     thumbnail: str
     image: str | None = None
+    frame: tuple[int, int, int, int] | None = None
+    extra: Extra = field(default_factory=dict)
+
+
+@dataclass
+class Progress:
+    """What has been stitched: `full` holds the flat indices of finished full stitches."""
+
+    full: list[int] = field(default_factory=list)
     extra: Extra = field(default_factory=dict)
 
 
@@ -156,6 +168,7 @@ class Pattern:
     knot: list[Knot] = field(default_factory=list)
     meta: Meta | None = None
     view: View | None = None
+    progress: Progress | None = None
     extra: Extra = field(default_factory=dict)
     grid_extra: Extra = field(default_factory=dict)
     stitches_extra: Extra = field(default_factory=dict)
@@ -256,6 +269,18 @@ def reconvert(
     def moved(stitch: Any) -> Any:
         return replace(stitch, t=remap[stitch.t], extra=dict(stitch.extra))
 
+    # Progress stays only where the cell still holds the same thread.
+    progress = pattern.progress
+    if progress is not None:
+        old_full = pattern.full.ravel()
+        new_full = full.ravel()
+        same = [
+            i
+            for i in progress.full
+            if new_full[i] != NO_STITCH and old[old_full[i]].dmc == new_palette[new_full[i]].dmc
+        ]
+        progress = Progress(same, dict(progress.extra))
+
     return replace(
         pattern,
         modified=now or utc_now(),
@@ -272,6 +297,7 @@ def reconvert(
             for s in pattern.back
         ],
         knot=[moved(s) for s in pattern.knot],
+        progress=progress,
     )
 
 

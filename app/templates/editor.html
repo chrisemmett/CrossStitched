@@ -15,6 +15,9 @@
   "three": "M4 4h16v16H4zM5 19L19 5M5 5l7 7",
   "back": "M3 18l6-8 6 4 6-9",
   "knot": "M12 12m-4 0a4 4 0 108 0a4 4 0 10-8 0",
+  "wand": "M4 20L14 10M15 4v3M18.5 5.5l-2 2M20 9h-3M12 6.5l1.5 1.5",
+  "shape": "M4 4h9v9H4zM16.5 11.5a4 4 0 110 8a4 4 0 010-8zM4 20l7-5",
+  "done": "M4 12l5 5L20 6",
 } %}
 {% macro icon(path) %}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ path }}"/></svg>{% endmacro %}
 {% block content %}
@@ -25,7 +28,7 @@
   </div>
 
   <div class="editor-tools" role="toolbar" aria-label="Tools" aria-orientation="vertical">
-    {% for id_, label, key in [("paint", "Paint", "P"), ("erase", "Erase", "E"), ("fill", "Fill", "F"), ("picker", "Picker", "I"), ("select", "Select", "S"), ("half", "Half", "H"), ("quarter", "Quarter", "Q"), ("three", "¾ stitch", "T"), ("back", "Backstitch", "B"), ("knot", "Knot", "K")] %}
+    {% for id_, label, key in [("paint", "Paint", "P"), ("erase", "Erase", "E"), ("fill", "Fill", "F"), ("picker", "Picker", "I"), ("select", "Select", "S"), ("wand", "Wand", "W"), ("shape", "Shapes", "U"), ("half", "Half", "H"), ("quarter", "Quarter", "Q"), ("three", "¾ stitch", "T"), ("back", "Backstitch", "B"), ("knot", "Knot", "K"), ("done", "Stitched", "D")] %}
     <button type="button" class="tool" data-tool="{{ id_ }}" aria-pressed="{{ 'true' if id_ == 'paint' else 'false' }}"
             title="{{ label }} ({{ key }})" aria-keyshortcuts="{{ key }}">{{ icon(icons[id_]) }}<span>{{ label }}</span></button>
     {% endfor %}
@@ -54,6 +57,7 @@
           </select>
         </label>
         <label class="choice"><input type="checkbox" data-control="grid" checked> Gridlines</label>
+        <label class="choice"><input type="checkbox" data-control="centre" checked> Centre</label>
         {% if has_picture %}
         <label class="choice"><input type="checkbox" data-control="overlay"> Photo on top</label>
         <button type="button" class="secondary" data-control="compare" title="Hold to see the photo (hold C)">Hold to compare</button>
@@ -64,9 +68,26 @@
           <button type="button" data-control="zoom-in" aria-label="Zoom in" title="Zoom in (+)">+</button>
           <button type="button" data-control="fit" title="Fit to screen (0)">Fit</button>
         </div>
+        <details class="bar-menu" data-menu>
+          <summary>Pattern</summary>
+          <div class="bar-menu-items">
+            <button type="button" class="secondary" data-control="open-tidy">Tidy stray stitches…</button>
+            <button type="button" class="secondary" data-control="open-canvas">Canvas size…</button>
+          </div>
+        </details>
       </div>
     </div>
-    <div class="tool-options" data-for="half quarter three back knot" hidden>
+    <div class="tool-options" data-for="paint erase shape half quarter three back knot wand done" hidden>
+      <span data-for="shape" class="option-group" role="group" aria-label="Shape">
+        <button type="button" class="secondary" data-shape="line" aria-pressed="true" title="Line">Line</button>
+        <button type="button" class="secondary" data-shape="rect" aria-pressed="false" title="Rectangle">Rectangle</button>
+        <button type="button" class="secondary" data-shape="ellipse" aria-pressed="false" title="Ellipse">Ellipse</button>
+      </span>
+      <label data-for="shape" class="choice"><input type="checkbox" data-control="shape-fill"> Filled</label>
+      <span data-for="shape" class="muted"><span class="for-pointer">Drag from one end to the other; Shift keeps it straight or square. The brush size sets the line width.</span><span class="for-touch">Drag from one end to the other.</span></span>
+      <label data-for="wand" class="choice"><input type="checkbox" data-control="wand-everywhere"> Same colour everywhere</label>
+      <span data-for="wand" class="muted">Click a colour to select the squares of it that touch; Shift and click to add.</span>
+      <span data-for="done" class="muted">Click or drag over full stitches to mark them stitched; start on a stitched square to unmark.</span>
       <span data-for="half" class="option-group" role="group" aria-label="Half stitch direction">
         <button type="button" class="secondary" data-half-dir="/" aria-pressed="true" title="Bottom left to top right">Half /</button>
         <button type="button" class="secondary" data-half-dir="\" aria-pressed="false" title="Top left to bottom right">Half \</button>
@@ -77,7 +98,15 @@
       <label data-for="knot" class="bar-label">Wraps
         <select data-control="wraps"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select>
       </label>
-      <label class="bar-label">Strands
+      <label data-for="paint erase shape half quarter three back knot" class="bar-label">Mirror
+        <select data-control="mirror" title="Mirror as you draw (M)">
+          <option value="off">Off</option>
+          <option value="x">Left and right</option>
+          <option value="y">Top and bottom</option>
+          <option value="xy">All four ways</option>
+        </select>
+      </label>
+      <label data-for="half quarter three back knot" class="bar-label">Strands
         <select data-control="strands-override">
           <option value="0">Pattern default</option>
           {% for n in range(1, 7) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}
@@ -92,6 +121,8 @@
       <span class="bar-divider" aria-hidden="true"></span>
       <button type="button" class="secondary" data-control="sel-flip-h" title="Flip left to right (H)">Flip ↔</button>
       <button type="button" class="secondary" data-control="sel-flip-v" title="Flip top to bottom (V)">Flip ↕</button>
+      <button type="button" class="secondary" data-control="sel-rotate-cw" title="Rotate a quarter turn clockwise (R)">Rotate ↻</button>
+      <button type="button" class="secondary" data-control="sel-rotate-ccw" title="Rotate a quarter turn anticlockwise (Shift+R)">Rotate ↺</button>
       <button type="button" data-control="sel-place" title="Place (Enter)">Place</button>
       <button type="button" class="secondary" data-control="sel-cancel" title="Cancel (Esc)">Cancel</button>
       <label class="choice"><input type="checkbox" data-control="paste-erases"> Empty squares erase when pasting</label>
@@ -101,15 +132,24 @@
       <canvas tabindex="0" role="img" aria-label="Pattern, {{ pattern.width }} by {{ pattern.height }} stitches"></canvas>
     </div>
     <p class="editor-help muted for-touch">Two fingers to move around, pinch to zoom. With Select, drag to select and drag a selection to move it. Erase removes every kind of stitch under it. Press and hold a thread for more options.</p>
-    <p class="editor-help muted for-pointer">Space and drag, or two fingers, to move around. Ctrl and scroll, or pinch, to zoom. With Select (S), drag to select, Shift and drag to add, drag a selection to move it. Erase removes every kind of stitch under it. Without a mouse: click or Tab to the pattern, move with the arrow keys (Shift for 10) and press Enter to use the tool.</p>
+    <p class="editor-help muted for-pointer">Space and drag, or two fingers, to move around. Ctrl and scroll, or pinch, to zoom. With Select (S), drag to select, Shift and drag to add, drag a selection to move it; R rotates it. Alt and click picks up a colour with any tool. Erase removes every kind of stitch under it. Without a mouse: click or Tab to the pattern, move with the arrow keys (Shift for 10) and press Enter to use the tool.</p>
   </section>
 
   <aside class="editor-threads" aria-labelledby="threads-heading">
     <h2 id="threads-heading">Threads <span class="muted thread-tally" data-stat="threads"></span></h2>
+    <label class="bar-label thread-sort">Sort
+      <select data-control="sort">
+        <option value="">Choose…</option>
+        <option value="dmc">By DMC number</option>
+        <option value="count">Most stitches first</option>
+        <option value="colour">By colour</option>
+      </select>
+    </label>
     <p class="muted current">Painting with: <strong data-control="current">None</strong></p>
     <p class="muted hint"><span class="for-pointer">Right-click a thread</span><span class="for-touch">Press and hold a thread</span>, or use its ⋯ button, to highlight, replace or remove it.</p>
     <ul class="thread-list" data-thread-list></ul>
     <button type="button" class="add-thread" data-control="add-thread">+ Add thread</button>
+    <button type="button" class="secondary similar-threads" data-control="open-similar">Merge similar threads…</button>
     <details class="strands-panel">
       <summary>Strands</summary>
       <p class="muted hint">How many strands each kind of stitch uses, unless a stitch says otherwise. Used for the thread estimates.</p>
@@ -165,13 +205,69 @@
       <div class="dialog-footer"><button type="submit" class="secondary">Close</button></div>
     </form>
   </dialog>
+  <dialog class="editor-dialog" data-dialog="tidy" aria-labelledby="tidy-dialog-title">
+    <form method="dialog">
+      <h2 id="tidy-dialog-title">Tidy stray stitches</h2>
+      <p class="muted" data-tidy-scope></p>
+      <fieldset class="dialog-section">
+        <legend>Merge</legend>
+        <label class="choice"><input type="radio" name="tidy-level" value="1" checked> Single stitches with no neighbour of their colour</label>
+        <label class="choice"><input type="radio" name="tidy-level" value="2"> Singles and pairs</label>
+      </fieldset>
+      <p class="muted hint">Each stray takes the colour most common around it. One step, so Undo puts them back.</p>
+      <p class="dialog-error" data-tidy-error hidden></p>
+      <div class="dialog-footer">
+        <button type="button" data-action="tidy">Tidy</button>
+        <button type="submit" class="secondary">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="editor-dialog" data-dialog="canvas" aria-labelledby="canvas-dialog-title">
+    <form method="dialog">
+      <h2 id="canvas-dialog-title">Canvas size</h2>
+      <p class="muted">Add squares to each side, or trim them with a minus number. Stitches stay where they are on the design.</p>
+      <div class="canvas-sides">
+        {% for side, label in [("top", "Top"), ("left", "Left"), ("right", "Right"), ("bottom", "Bottom")] %}
+        <label class="canvas-side canvas-{{ side }}">{{ label }}
+          <input type="number" step="1" value="0" data-canvas-side="{{ side }}" inputmode="numeric">
+        </label>
+        {% endfor %}
+      </div>
+      <p data-canvas-summary></p>
+      <p class="muted hint">One step, so Undo puts it back.</p>
+      <div class="dialog-footer">
+        <button type="button" data-action="canvas">Resize</button>
+        <button type="submit" class="secondary">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="editor-dialog" data-dialog="similar" aria-labelledby="similar-dialog-title">
+    <form method="dialog">
+      <h2 id="similar-dialog-title">Merge similar threads</h2>
+      <p class="muted">Threads that look almost the same, judged as the eye sees colour. Merging moves every stitch of one onto the other and takes the first out of the pattern.</p>
+      <label class="bar-label">Show pairs that are
+        <select data-similar-threshold>
+          <option value="3">hard to tell apart</option>
+          <option value="6" selected>very close</option>
+          <option value="10">close</option>
+        </select>
+      </label>
+      <ul class="similar-list" data-similar-list></ul>
+      <p class="muted" data-similar-empty hidden>No threads in this pattern are that close.</p>
+      <div class="dialog-footer"><button type="submit" class="secondary">Close</button></div>
+    </form>
+  </dialog>
+
   <script type="application/json" data-editor-data>{{ editor_data | tojson }}</script>
 
   <footer class="editor-status muted">
-    <span>{{ pattern.width }} × {{ pattern.height }} stitches</span>
+    <span data-stat="size">{{ pattern.width }} × {{ pattern.height }} stitches</span>
     <span data-stat="used">{{ used }} colour{{ "" if used == 1 else "s" }}</span>
     <span data-stat="total">{{ "{:,}".format(total) }} stitches</span>
-    <span>{{ size }} on {{ pattern.fabric.count }} count</span>
+    <span data-stat="finished">{{ size }} on {{ pattern.fabric.count }} count</span>
+    <span data-stat="progress"></span>
     <span data-position></span>
   </footer>
 </div>

@@ -367,3 +367,24 @@ def test_patch_refuses_broken_stitches(
 def test_patch_refuses_bad_strands(client: TestClient, pattern_id: int) -> None:
     bad = {"full": 7, "partial": 2, "back": 1, "knot": 2}
     assert client.patch(f"/api/patterns/{pattern_id}", json={"strands": bad}).status_code == 422
+
+
+# Quality of life: shapes, wand, mirror, progress, tidy, canvas size, sorting and merging
+
+
+def test_editor_page_has_the_newer_tools_and_controls(client: TestClient, pattern_id: int) -> None:
+    html = client.get(f"/patterns/{pattern_id}/edit").text
+    for tool, key in (("wand", "W"), ("shape", "U"), ("done", "D")):
+        assert f'data-tool="{tool}"' in html and f'aria-keyshortcuts="{key}"' in html
+    for shape in ("line", "rect", "ellipse"):
+        assert f'data-shape="{shape}"' in html
+    for control in (
+        "shape-fill", "wand-everywhere", "mirror", "centre", "sort", "open-similar",
+        "open-tidy", "open-canvas", "sel-rotate-cw", "sel-rotate-ccw",
+    ):  # fmt: skip
+        assert f'data-control="{control}"' in html
+    for dialog in ("tidy", "canvas", "similar"):
+        assert f'data-dialog="{dialog}"' in html
+    assert 'data-stat="progress"' in html
+    data = json.loads(html.split("data-editor-data>")[1].split("</script>")[0])
+    assert data["gridMin"] == 5 and data["gridMax"] == 1000 and data["fabricCount"] == 14

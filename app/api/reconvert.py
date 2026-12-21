@@ -1,7 +1,8 @@
 """Re-converting a saved pattern from the picture kept in its file.
 
 Only the full stitches are replaced. Partial stitches, backstitch and knots stay, and so
-does the grid size: the picture is resized to exactly the pattern's width and height.
+does the grid size: the picture is resized to exactly the pattern's width and height, or,
+once the canvas has been resized, to its frame, with the squares outside it left empty.
 """
 
 import base64
@@ -23,6 +24,7 @@ from app.core.convert import (
     ConvertSettings,
     convert,
     load_image,
+    place_in_frame,
 )
 from app.core.pattern import Pattern, reconvert
 
@@ -92,14 +94,17 @@ def run(conn: sqlite3.Connection, pattern: Pattern, form: ReconvertForm) -> Reco
         raise ValueError("This pattern was started from a blank canvas: there is no picture.")
     source = source_image(pattern)
     threads, full_range = available_threads(conn)
+    frame = pattern.source.frame or (0, 0, pattern.width, pattern.height)
     settings = ConvertSettings(
-        width=pattern.width,
+        width=frame[2],
         colours=form.colours,
         tidy=form.tidy,
         dither=form.dither,
-        height=pattern.height,
+        height=frame[3],
     )
     result = convert(source.image, threads, settings)
+    if pattern.source.frame is not None:
+        result = place_in_frame(result, frame, pattern.width, pattern.height)
     new = reconvert(pattern, result, settings)
     warnings = []
     if not source.is_photo:
@@ -107,10 +112,10 @@ def run(conn: sqlite3.Connection, pattern: Pattern, form: ReconvertForm) -> Reco
             "This pattern didn't keep its original photo, so it is re-converted from the "
             "small preview picture saved with it. Fine detail may be lost."
         )
-    if source.image.shape[1] < pattern.width:
+    if source.image.shape[1] < frame[2]:
         warnings.append(
             f"The saved picture is only {source.image.shape[1]} pixels wide, fewer than the "
-            f"{pattern.width} stitches, so the result will look blocky."
+            f"{frame[2]} stitches, so the result will look blocky."
         )
     old_dmc = np.array([t.dmc for t in pattern.palette] + [""], dtype=object)
     new_dmc = np.array([t.dmc for t in new.palette] + [""], dtype=object)

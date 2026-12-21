@@ -4,18 +4,22 @@ import json
 import sqlite3
 from typing import Annotated, Any
 
+import numpy as np
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, status
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app import db, store
 from app.api.inventory import shades
+from app.core.colour import hexes_to_lab
+from app.core.reduce import tidy
 from app.export.stitch_json import StitchFileError, read_stitch_json
 
 router = APIRouter(prefix="/api")
 Conn = Annotated[sqlite3.Connection, Depends(db.get_connection)]
 
 MIN_ZOOM, MAX_ZOOM = 0.25, 8.0
+GRID_MIN, GRID_MAX = 5, 1000  # a resized canvas, in stitches each way
 
 
 class ViewIn(BaseModel):
@@ -66,12 +70,21 @@ class StrandsIn(BaseModel):
     knot: int = Field(ge=1, le=6)
 
 
+class GridIn(BaseModel):
+    width: int = Field(ge=GRID_MIN, le=GRID_MAX)
+    height: int = Field(ge=GRID_MIN, le=GRID_MAX)
+
+
 class PatternEdit(BaseModel):
     """What the editor changes. Everything else in the file is kept exactly as it was.
 
     `palette` lists the threads by DMC number in their new order; `full` must come with it,
     using the new indices. Threads already in the pattern keep their stored name, colour and
-    any extra fields; new ones take hers from the shade table (overrides included).
+    any extra fields; new ones take theirs from the shade table (overrides included).
+
+    `grid` resizes the canvas and needs `full` (and every stitch list) at the new size.
+    `done` lists the cells whose full stitch is finished. `frame` is where the picture sits
+    after a resize, [x, y, width, height] in stitches; null means it covers the grid.
     """
 
     name: str | None = Field(None, min_length=1, max_length=200)
@@ -80,10 +93,31 @@ class PatternEdit(BaseModel):
     view: ViewIn | None = None
     stitches: StitchesIn | None = None
     strands: StrandsIn | None = None
+    grid: GridIn | None = None
+    done: list[Annotated[int, Field(ge=0)]] | None = None
+    frame: tuple[int, int, Annotated[int, Field(ge=1)], Annotated[int, Field(ge=1)]] | None = None
 
 
 class Saved(BaseModel):
     modified: str
+
+
+HexColour = Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")]
+
+
+class TidyIn(BaseModel):
+    """The editor's full stitches and thread colours, to tidy without saving anything."""
+
+    width: int = Field(ge=1, le=GRID_MAX)
+    height: int = Field(ge=1, le=GRID_MAX)
+    full: list[Annotated[int, Field(ge=-1, le=59)]]
+    hexes: list[HexColour] = Field(min_length=1, max_length=60)
+    level: int = Field(1, ge=1, le=2)
+
+
+class TidyOut(BaseModel):
+    full: list[int]
+    changed: int
 
 
 class IssueOut(BaseModel):
@@ -243,6 +277,24 @@ def edit_pattern(conn: Conn, pattern_id: int, edit: PatternEdit) -> Saved:
             raise unsaved(
                 "Those changes would break the pattern, so they were not saved.", problems
             )
+    if edit.grid is not None:
+        if edit.full is None:
+            raise unsaved(
+                "A new canvas size needs the stitches with it.",
+                [{"path": "full", "message": "send the stitches at the new size"}],
+            )
+        doc["grid"] = {**doc["grid"], "width": edit.grid.width, "height": edit.grid.height}
+    if "frame" in edit.model_fields_set:
+        if edit.frame is None:
+            doc["source"].pop("frame", None)
+        else:
+            doc["source"]["frame"] = list(edit.frame)
+    if edit.done is not None:
+        progress = {**doc.get("progress", {}), "full": sorted(edit.done)}
+        if edit.done or len(progress) > 1:
+            doc["progress"] = progress
+        else:
+            doc.pop("progress", None)
     if edit.name is not None:
         doc["name"] = edit.name.strip() or doc["name"]
     if edit.full is not None:
@@ -265,6 +317,28 @@ def edit_pattern(conn: Conn, pattern_id: int, edit: PatternEdit) -> Saved:
     except StitchFileError as e:
         raise broken(e, "Those changes would break the pattern, so they were not saved.") from e
     return Saved(modified=store.save(conn, pattern_id, pattern))
+
+
+@router.post("/tidy")
+def tidy_stitches(body: TidyIn) -> TidyOut:
+    """Stray stitches merged into their surroundings, as conversion's tidy does.
+
+    Level 1 merges single stitches, 2 also pairs. Nothing is saved: the editor applies the
+    result as one step it can undo.
+    """
+    if len(body.full) != body.width * body.height:
+        raise unsaved(
+            "The stitches don't fit the grid.",
+            [{"path": "full", "message": f"needs {body.width * body.height} cells"}],
+        )
+    grid = np.asarray(body.full, dtype=np.int16).reshape(body.height, body.width)
+    if grid.max(initial=-1) >= len(body.hexes):
+        raise unsaved(
+            "A stitch uses a thread that isn't listed.",
+            [{"path": "full", "message": "uses a palette index past the end of hexes"}],
+        )
+    out = tidy(grid, body.level, hexes_to_lab(body.hexes))
+    return TidyOut(full=out.ravel().tolist(), changed=int(np.count_nonzero(out != grid)))
 
 
 @router.delete("/patterns/{pattern_id}", status_code=status.HTTP_204_NO_CONTENT)

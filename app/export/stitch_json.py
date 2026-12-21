@@ -32,6 +32,7 @@ from app.core.pattern import (
     Knot,
     Meta,
     Pattern,
+    Progress,
     QuarterStitch,
     Settings,
     Source,
@@ -322,6 +323,22 @@ def _semantic_issues(doc: dict[str, Any]) -> list[Issue]:
                 )
             )
 
+    # Progress: each finished cell once, and only where there is a full stitch.
+    done = doc.get("progress", {}).get("full", [])
+    seen_done: set[int] = set()
+    bad_done = []
+    for k, i in enumerate(done):
+        if i in seen_done:
+            bad_done.append((k, "repeats a cell already marked as stitched"))
+        elif i >= w * h:
+            bad_done.append((k, f"cell {i} is outside the {w} × {h} grid"))
+        elif grid is not None and grid.ravel()[i] == NO_STITCH:
+            bad_done.append((k, f"cell {i} has no full stitch to mark as stitched"))
+        seen_done.add(i)
+    for k, message in bad_done[:MAX_REPORTED_CELLS]:
+        add(Issue(f"progress.full[{k}]", message))
+    _add_more(issues, "progress.full", len(bad_done))
+
     # Pictures: readable and not too big.
     for key, limit in (("thumbnail", THUMBNAIL_MAX), ("image", IMAGE_MAX)):
         if key not in doc["source"]:
@@ -427,7 +444,7 @@ def _build(cls: type, obj: dict[str, Any], known: Sequence[str]) -> Any:
 def _from_dict(doc: dict[str, Any]) -> Pattern:
     top = (
         "format", "version", "name", "created", "modified", "meta", "grid", "fabric",
-        "settings", "strands", "palette", "stitches", "view", "source",
+        "settings", "strands", "palette", "stitches", "view", "source", "progress",
     )  # fmt: skip
     known, extra = _split(doc, top)
     grid_known, grid_extra = _split(known["grid"], ("width", "height"))
@@ -441,13 +458,25 @@ def _from_dict(doc: dict[str, Any]) -> Pattern:
         fields, view_extra = _split(known["view"], ("zoom", "symbols", "scroll"))
         view = View(fields["zoom"], fields["symbols"], tuple(fields["scroll"]), view_extra)
 
+    source_known, source_extra = _split(known["source"], ("thumbnail", "image", "frame"))
+    frame = source_known.get("frame")
+    progress = None
+    if "progress" in known:
+        fields, progress_extra = _split(known["progress"], ("full",))
+        progress = Progress(list(fields.get("full", [])), progress_extra)
+
     return Pattern(
         name=known["name"],
         created=known["created"],
         modified=known["modified"],
         full=full,
         palette=[_build(Thread, t, ("dmc", "name", "hex", "symbol")) for t in known["palette"]],
-        source=_build(Source, known["source"], ("thumbnail", "image")),
+        source=Source(
+            thumbnail=source_known["thumbnail"],
+            image=source_known.get("image"),
+            frame=tuple(frame) if frame is not None else None,
+            extra=source_extra,
+        ),
         fabric=_build(Fabric, known["fabric"], ("count", "colour")),
         settings=_build(Settings, known["settings"], ("colours", "tidy", "dither")),
         strands=_build(Strands, known["strands"], ("full", "partial", "back", "knot")),
@@ -473,6 +502,7 @@ def _from_dict(doc: dict[str, Any]) -> Pattern:
         if "meta" in known
         else None,
         view=view,
+        progress=progress,
         extra=extra,
         grid_extra=grid_extra,
         stitches_extra=stitches_extra,
@@ -538,7 +568,21 @@ def pattern_to_dict(pattern: Pattern, *, modified: str | None = None) -> dict[st
             ("palette", [_fields(t, ("dmc", "name", "hex", "symbol")) for t in p.palette]),
             ("stitches", stitches),
             ("view", view),
-            ("source", _fields(p.source, ("thumbnail", "image"))),
+            (
+                "source",
+                _obj(
+                    [
+                        ("thumbnail", p.source.thumbnail),
+                        ("image", p.source.image),
+                        ("frame", list(p.source.frame) if p.source.frame else None),
+                    ],
+                    p.source.extra,
+                ),
+            ),
+            (
+                "progress",
+                _obj([("full", list(p.progress.full))], p.progress.extra) if p.progress else None,
+            ),
         ],
         {k: v for k, v in p.extra.items() if not k.startswith("$")},
     )

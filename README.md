@@ -8,9 +8,9 @@ Turn any photo into a cross stitch chart that uses only the DMC threads you alre
 
 1. **Load your inventory.** Import a CSV of the DMC threads in your stash. Until you do, every DMC colour counts as available.
 2. **Convert a photo**, or **start from a blank canvas** and draw your own design. Pick a grid size and how many colours you want; a live preview updates as you go. Every stitch is matched to the closest thread you own, judged by how colours look to the eye (CIEDE2000) rather than raw RGB values.
-3. **Edit by hand.** Paint, erase and fill; half, quarter and three-quarter stitches, backstitch and French knots; select, copy, paste, move and flip; swap or remove a thread everywhere at once. Everything can be undone, and work saves itself as you go.
+3. **Edit by hand.** Paint, erase and fill; lines, rectangles and ellipses; half, quarter and three-quarter stitches, backstitch and French knots; mirror as you draw; select by area or by colour, then copy, paste, move, flip and rotate; swap, merge or remove a thread everywhere at once; tidy stray stitches; resize the canvas; mark what you've stitched. Everything can be undone, and work saves itself as you go.
 4. **Print and save.**
-   - **PDF chart** to stitch from: a cover, a thread key with stitch counts and skeins needed, a page map, and chart pages with symbols, bold 10 × 10 gridlines, row and column numbers and a two-square overlap between pages. In colour or black and white, on A4 or US Letter.
+   - **PDF chart** to stitch from: a cover, a thread key with stitch counts and skeins needed, a page map, and chart pages with symbols, bold 10 × 10 gridlines, row and column numbers, arrows marking the centre and a two-square overlap between pages. In colour or black and white, on A4 or US Letter.
    - **`.stitch.json` file** that reopens the pattern exactly as you left it, on this computer or another.
 
 | Convert a photo | The pattern | A printed chart page |
@@ -37,7 +37,15 @@ Then *Create pattern*. The pattern's page has the same *Original* and *Pattern* 
 - *Half*, *Quarter* and *¾ stitch*: click in the corner of the square where the short leg goes. Choose the half stitch direction above the canvas.
 - *Backstitch*: click from hole to hole; click the last point again, double-click or press Enter to finish the line.
 - *Knot*: click a hole to add a French knot, or click it again to remove it.
-- *Select* (S): drag to select, then copy, cut, delete, flip or drag to move. Pasting into another pattern brings its threads along, or swaps in the nearest thread you own.
+- *Select* (S): drag to select, then copy, cut, delete, flip, rotate (R, or Shift+R the other way) or drag to move. Pasting into another pattern brings its threads along, or swaps in the nearest thread you own.
+- *Wand* (W): click a colour to select the squares of it that touch, or tick *Same colour everywhere* for all of them. Shift and click adds to the selection.
+- *Fill* (F): with a selection, the fill stays inside it.
+- *Shapes* (U): line, rectangle or ellipse, outlined at the brush size or filled. Drag from end to end; Shift keeps it straight or square.
+- *Mirror* (M): paints, erases and draws shapes and other stitches in two or four places at once, across the middle of the design.
+- *Stitched* (D): click or drag over full stitches to mark them done. They turn pale, each thread shows how many are left, and the progress is saved with the pattern. Changing a stitch clears its mark.
+- Alt and click picks up a colour without leaving the tool you're using. The dashed lines and arrows mark the centre of the design (untick *Centre* to hide them).
+- *Pattern* menu: *Tidy stray stitches* merges lone stitches (or pairs) into their surroundings, across the pattern or inside a selection. *Canvas size* adds squares to any side, or trims them; the photo stays lined up with the stitches.
+- *Sort* orders the thread list by DMC number, stitch count or colour; the printed key follows it. *Merge similar threads* lists shades that look almost the same and moves one onto the other.
 - *Strands* (on the right): how many strands each kind of stitch uses. The skein estimates follow it.
 - Ctrl+Z undoes and Ctrl+Y redoes. Space and drag (or two fingers) moves around; Ctrl and scroll (or pinch) zooms.
 - Without a mouse: Tab to the pattern, move with the arrow keys (Shift moves 10) and press Enter to use the tool.

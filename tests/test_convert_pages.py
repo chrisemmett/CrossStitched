@@ -51,6 +51,9 @@ def test_upload_page_offers_a_file_picker(client: TestClient) -> None:
     assert r.status_code == 200
     assert 'type="file"' in r.text
     assert 'accept="image/' in r.text
+    # Dropping a photo anywhere but the file button needs the page's drop handler.
+    assert "/static/upload.js" in r.text
+    assert client.get("/static/upload.js").status_code == 200
 
 
 def test_empty_inventory_says_the_full_range_is_used(client: TestClient) -> None:
