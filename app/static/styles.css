@@ -1352,7 +1352,8 @@ fieldset.field {
 }
 
 .drop-zone:hover,
-.drop-zone:focus-within {
+.drop-zone:focus-within,
+.drop-zone.is-dragging {
   border-color: var(--accent);
   background: rgb(255 240 224 / 70%);
 }
