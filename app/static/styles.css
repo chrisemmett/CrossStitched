@@ -966,6 +966,94 @@ fieldset.field {
   line-height: 1.35;
 }
 
+/* Inventory: add a thread, and a list whose quantities can be changed in place. */
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+}
+
+.inline-form label {
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.inline-form input {
+  width: 7rem;
+}
+
+.inventory-import > summary {
+  cursor: pointer;
+}
+
+.inventory-import > summary h2 {
+  display: inline;
+  margin: 0;
+}
+
+.inventory-import[open] > summary {
+  margin-bottom: 0.75rem;
+}
+
+.list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin-top: 1.75rem;
+}
+
+.list-head h2 {
+  margin: 0;
+}
+
+.inventory-list {
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+}
+
+.thread-card {
+  grid-template-columns: 2.5rem 1fr auto;
+  grid-template-rows: auto auto;
+  row-gap: 0.1rem;
+}
+
+.thread-card .swatch {
+  grid-row: 1 / span 2;
+}
+
+.thread-card .name {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.thread-card .qty-form {
+  grid-column: 3;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.thread-card .qty-form input {
+  width: 4.2rem;
+  min-height: 2rem;
+  padding: 0.1rem 0.4rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.thread-card .remove-form {
+  grid-column: 3;
+  grid-row: 2;
+  justify-self: end;
+  font-size: 0.82rem;
+}
+
 /* Tables */
 
 .overrides,

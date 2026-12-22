@@ -18,7 +18,7 @@ def test_inventory_upload_shows_threads_and_skipped_lines(client: TestClient) ->
     assert r.status_code == 200
     assert "Imported 1 thread from mine.csv" in r.text
     assert "Line 3" in r.text
-    assert "3 skeins" in r.text
+    assert 'id="qty-310"' in r.text and 'value="3"' in r.text
     assert "Black" in r.text
 
 

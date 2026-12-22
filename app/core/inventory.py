@@ -8,7 +8,7 @@ import difflib
 import io
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 
 from app.core.dmc import DmcShade
@@ -65,6 +65,29 @@ def _parse_quantity(raw: str) -> float | None:
     return value
 
 
+def resolve_dmc(raw: str, reference: Mapping[str, DmcShade]) -> str | None:
+    """The DMC number a person typed, as the table spells it: "DMC 310", "Blanc" and "white"
+    all work. None if there is no such shade."""
+    return _lookup_table(reference).get(_normalise_code(raw))
+
+
+def closest_dmc(raw: str, reference: Mapping[str, DmcShade]) -> str | None:
+    """A shade whose number is nearly what was typed, for a "did you mean"."""
+    lookup = _lookup_table(reference)
+    hint = difflib.get_close_matches(_normalise_code(raw), lookup, n=1, cutoff=0.8)
+    return lookup[hint[0]] if hint else None
+
+
+def inventory_csv(items: Iterable[InventoryItem]) -> str:
+    """The inventory as a `dmc,quantity` CSV that imports back to the same list."""
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow(["dmc", "quantity"])
+    for item in sorted(items, key=lambda i: dmc_sort_key(i.dmc)):
+        writer.writerow([item.dmc, "" if item.quantity is None else f"{item.quantity:g}"])
+    return out.getvalue()
+
+
 def parse_inventory_csv(text: str, reference: Mapping[str, DmcShade]) -> ParseResult:
     """Parse an inventory CSV (`dmc,quantity`, header optional).
 
@@ -95,8 +118,8 @@ def parse_inventory_csv(text: str, reference: Mapping[str, DmcShade]) -> ParseRe
 
         code = lookup.get(_normalise_code(raw_code))
         if code is None:
-            hint = difflib.get_close_matches(_normalise_code(raw_code), lookup, n=1, cutoff=0.8)
-            suggestion = f" Did you mean {lookup[hint[0]]}?" if hint else ""
+            hint = closest_dmc(raw_code, reference)
+            suggestion = f" Did you mean {hint}?" if hint else ""
             message = f"DMC {raw_code} is not a known DMC colour.{suggestion}"
             problems.append(RowProblem(index, original, message, True))
             continue

@@ -4,10 +4,30 @@
 {% block content %}
 <span class="eyebrow">Inventory</span>
 <h1>Your threads</h1>
-<p class="lead">Patterns only use threads on this list.</p>
+<p class="lead">Patterns only use threads on this list. Add them one at a time, or import a whole list.</p>
 
-<section class="panel" aria-labelledby="import-heading">
-  <h2 id="import-heading">Import your inventory</h2>
+{% if notice %}<p class="notice notice-ok" role="status">{{ notice }}</p>{% endif %}
+{% if error %}
+<div class="notice notice-error" role="alert">{{ error }}</div>
+{% endif %}
+
+<section class="panel" aria-labelledby="add-heading">
+  <h2 id="add-heading">Add a thread</h2>
+  <form method="post" action="/inventory/add" class="inline-form">
+    <label for="add-dmc">DMC number</label>
+    <input id="add-dmc" name="dmc" list="dmc-shades" value="{{ add.dmc }}" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="310" required>
+    <datalist id="dmc-shades">
+      {% for s in addable %}<option value="{{ s.dmc }}">{{ s.name }}</option>{% endfor %}
+    </datalist>
+    <label for="add-quantity">Skeins <span class="muted">(optional)</span></label>
+    <input id="add-quantity" name="quantity" type="number" min="0" max="{{ max_skeins }}" step="any" inputmode="decimal" value="{{ add.quantity }}">
+    <button type="submit">Add</button>
+  </form>
+  {% if not threads %}<p class="muted hint">With no threads listed, patterns can use every DMC colour. Once you add one, they use only the threads on this list.</p>{% endif %}
+</section>
+
+<details class="panel inventory-import"{% if problems is not none or not threads %} open{% endif %}>
+  <summary><h2 id="import-heading">Import a whole list</h2></summary>
   <p>Upload a CSV file with one thread per line. Importing replaces your current list.</p>
   <pre class="example">dmc,quantity
 310,3
@@ -19,11 +39,8 @@ blanc,2
     <input id="file" name="file" type="file" accept=".csv,text/csv" required>
     <button type="submit">Import</button>
   </form>
-</section>
+</details>
 
-{% if error %}
-<div class="notice notice-error" role="alert">{{ error }}</div>
-{% endif %}
 
 {% if problems is not none %}
 {% set skipped = problems | selectattr("skipped") | list %}
@@ -47,21 +64,35 @@ blanc,2
 </div>
 {% endif %}
 
-<section aria-labelledby="list-heading">
-  <h2 id="list-heading">{{ threads | length }} thread{{ "" if threads | length == 1 else "s" }}</h2>
+<section id="thread-list" aria-labelledby="list-heading">
+  <div class="list-head">
+    <h2 id="list-heading">{{ threads | length }} thread{{ "" if threads | length == 1 else "s" }}</h2>
+    {% if threads %}<a href="/inventory/download" hx-boost="false" download>Download as CSV</a>{% endif %}
+  </div>
   {% if threads %}
-  <ul class="swatches">
+  <ul class="swatches inventory-list">
     {% for t in threads %}
-    <li class="swatch-card">
+    <li class="swatch-card thread-card">
       <span class="swatch" style="background: {{ t.hex }}" aria-hidden="true"></span>
       <span class="dmc">{{ t.dmc }}</span>
       <span class="name">{{ t.name }}</span>
-      <span class="qty">{{ t.quantity | skeins }}</span>
+      {# Changing the number saves it; only the list is swapped, so the page stays put. #}
+      <form class="qty-form" method="post" action="/inventory/{{ t.dmc }}/quantity"
+            hx-post="/inventory/{{ t.dmc }}/quantity" hx-trigger="change, submit"
+            hx-target="#thread-list" hx-select="#thread-list" hx-swap="outerHTML">
+        <input id="qty-{{ t.dmc }}" name="quantity" type="number" min="0" max="{{ max_skeins }}" step="any" inputmode="decimal"
+               value="{{ '' if t.quantity is none else '{:g}'.format(t.quantity) }}" placeholder="?" aria-label="Skeins of DMC {{ t.dmc }}">
+        <label for="qty-{{ t.dmc }}">skein{{ "" if t.quantity == 1 else "s" }}</label>
+      </form>
+      <form class="remove-form" method="post" action="/inventory/{{ t.dmc }}/remove"
+            hx-post="/inventory/{{ t.dmc }}/remove" hx-target="#thread-list" hx-select="#thread-list" hx-swap="outerHTML">
+        <button type="submit" class="link danger" aria-label="Remove DMC {{ t.dmc }} {{ t.name }}">Remove</button>
+      </form>
     </li>
     {% endfor %}
   </ul>
   {% else %}
-  <p class="muted">No threads yet. Import a CSV above to get started.</p>
+  <p class="muted">No threads yet. Add one above, or import a CSV to add many at once.</p>
   {% endif %}
 </section>
 {% endblock %}
