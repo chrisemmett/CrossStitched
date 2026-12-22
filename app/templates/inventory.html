@@ -75,7 +75,7 @@ blanc,2
     <li class="swatch-card thread-card">
       <span class="swatch" style="background: {{ t.hex }}" aria-hidden="true"></span>
       <span class="dmc">{{ t.dmc }}</span>
-      <span class="name">{{ t.name }}</span>
+      <span class="name" title="{{ t.name }}">{{ t.name }}</span>
       {# Changing the number saves it; only the list is swapped, so the page stays put. #}
       <form class="qty-form" method="post" action="/inventory/{{ t.dmc }}/quantity"
             hx-post="/inventory/{{ t.dmc }}/quantity" hx-trigger="change, submit"
@@ -86,7 +86,9 @@ blanc,2
       </form>
       <form class="remove-form" method="post" action="/inventory/{{ t.dmc }}/remove"
             hx-post="/inventory/{{ t.dmc }}/remove" hx-target="#thread-list" hx-select="#thread-list" hx-swap="outerHTML">
-        <button type="submit" class="link danger" aria-label="Remove DMC {{ t.dmc }} {{ t.name }}">Remove</button>
+        <button type="submit" class="remove-thread" aria-label="Remove DMC {{ t.dmc }} {{ t.name }}" title="Remove">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
       </form>
     </li>
     {% endfor %}
