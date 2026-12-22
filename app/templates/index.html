@@ -45,6 +45,7 @@
       <div class="pattern-actions">
         <a href="/patterns/{{ p.id }}/edit" hx-boost="false">Edit</a>
         <a href="/patterns/{{ p.id }}">View</a>
+        <a href="/patterns/{{ p.id }}/stitch" hx-boost="false">Stitch</a>
         <a href="/patterns/{{ p.id }}/download" hx-boost="false" download>Download</a>
         {% if s.has_photo %}<a href="/patterns/{{ p.id }}/download?photo=false" hx-boost="false" download>Download without photo</a>{% endif %}
         <details class="rename">
