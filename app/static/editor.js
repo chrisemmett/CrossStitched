@@ -27,6 +27,7 @@
   const DRAFT_MS = 400; // how often, at most, the local draft is rewritten while editing
   const OUTSIDE = -2; // in a clip: a cell that wasn't selected, so pasting leaves it alone
   const CLIPBOARD_KEY = "crossstitched:clipboard";
+  const TOOL_FACES_KEY = "crossstitched:tool-faces"; // which tool each shared button shows, for the session
 
   // Pure helpers, exposed on window.CrossStitchedEditor for testing.
 
@@ -2487,9 +2488,10 @@
 
     bindControls() {
       const root = this.root;
-      root.querySelectorAll("[data-tool]").forEach((b) =>
+      root.querySelectorAll(".tool:not([data-tool-group])").forEach((b) =>
         b.addEventListener("click", () => this.setTool(b.dataset.tool)),
       );
+      this.bindToolGroups();
       root.querySelectorAll("[data-brush]").forEach((b) =>
         b.addEventListener("click", () => this.setBrush(Number(b.dataset.brush))),
       );
@@ -2670,6 +2672,174 @@
       new ResizeObserver(() => this.resize()).observe(this.stage);
     }
 
+    // Tools that share a button
+
+    /**
+     * A shared button uses the tool it shows. Press and hold (or right-click, or Alt and down)
+     * opens a menu of the others; the one chosen, there or by its shortcut, becomes the one shown.
+     */
+    bindToolGroups() {
+      this.toolGroups = [...this.root.querySelectorAll("[data-tool-group]")].map((button) => {
+        const menu = this.root.querySelector(`[data-tool-menu=${button.dataset.toolGroup}]`);
+        return { button, menu, items: [...menu.querySelectorAll("[data-tool]")] };
+      });
+      let faces = [];
+      try {
+        faces = Object.values(JSON.parse(sessionStorage.getItem(TOOL_FACES_KEY)) || {});
+      } catch {
+        // Nothing usable kept: every button starts with its first tool.
+      }
+      for (const group of this.toolGroups) {
+        const kept = group.items.find((item) => faces.includes(item.dataset.tool));
+        if (kept) this.setToolFace(group, kept);
+        this.bindToolGroup(group);
+      }
+      document.addEventListener("pointerdown", (e) => {
+        if (this.openGroup && !this.openGroup.menu.contains(e.target)) this.closeToolMenu();
+      });
+      this.root.querySelector(".editor-tools").addEventListener("scroll", () => this.closeToolMenu());
+      window.addEventListener("resize", () => this.closeToolMenu());
+    }
+
+    bindToolGroup(group) {
+      const { button, menu, items } = group;
+      let timer = null;
+      let start = null;
+      let held = false; // this press opened the menu, so letting go isn't a click on the button
+      const open = () => {
+        clearTimeout(timer);
+        held = start !== null;
+        if (this.openGroup !== group) this.openToolMenu(group);
+      };
+      const itemAt = (e) => items.find((item) => item.contains(document.elementFromPoint(e.clientX, e.clientY)));
+      button.addEventListener("pointerdown", (e) => {
+        held = false;
+        if (e.button !== 0) return;
+        start = { x: e.clientX, y: e.clientY };
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          open();
+          // So a mouse can slide from the button to the menu, as a finger can.
+          button.setPointerCapture(e.pointerId);
+        }, LONG_PRESS_MS);
+      });
+      button.addEventListener("pointermove", (e) => {
+        if (!start) return;
+        if (held) itemAt(e)?.focus({ preventScroll: true });
+        else if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) clearTimeout(timer);
+      });
+      button.addEventListener("pointerup", (e) => {
+        clearTimeout(timer);
+        start = null;
+        const item = held && this.openGroup === group ? itemAt(e) : null;
+        if (item) this.pickFromMenu(item.dataset.tool);
+      });
+      for (const ev of ["pointercancel", "pointerleave"]) {
+        button.addEventListener(ev, () => {
+          clearTimeout(timer);
+          start = null;
+        });
+      }
+      // With the menu open, sliding to a tool in it mustn't scroll the toolbar.
+      button.addEventListener("touchmove", (e) => held && e.cancelable && e.preventDefault(), { passive: false });
+      button.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        open();
+      });
+      button.addEventListener("click", (e) => {
+        // detail is 0 for a click from the keyboard, which never follows a hold.
+        if (held && e.detail) {
+          held = false;
+          return;
+        }
+        this.setTool(button.dataset.tool);
+      });
+      button.addEventListener("keydown", (e) => {
+        if (!e.altKey || e.key !== "ArrowDown") return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.openToolMenu(group);
+      });
+
+      for (const item of items) item.addEventListener("click", () => this.pickFromMenu(item.dataset.tool));
+      menu.addEventListener("contextmenu", (e) => e.preventDefault());
+      menu.addEventListener("keydown", (e) => {
+        const at = items.indexOf(document.activeElement);
+        const to = {
+          ArrowDown: (at + 1) % items.length,
+          ArrowUp: (at - 1 + items.length) % items.length,
+          Home: 0,
+          End: items.length - 1,
+        }[e.key];
+        if (to !== undefined) items[to].focus();
+        else if (e.key === "Escape" || e.key === "Tab") this.closeToolMenu();
+        else if (e.key === "Enter" || e.key === " ") {
+          if (!e.repeat && at >= 0) this.pickFromMenu(items[at].dataset.tool);
+        } else return; // tool letters and Ctrl+S still work
+        e.preventDefault();
+        e.stopPropagation();
+      });
+    }
+
+    openToolMenu(group) {
+      this.closeToolMenu();
+      const { button, menu, items } = group;
+      this.openGroup = group;
+      menu.hidden = false;
+      button.setAttribute("aria-expanded", "true");
+      // Beside the button, or above it where the tools are a strip along the bottom.
+      const gap = 6;
+      const at = button.getBoundingClientRect();
+      const bar = this.root.querySelector(".editor-tools").getBoundingClientRect();
+      const strip = bar.width > bar.height;
+      const x = strip ? at.left : at.right + gap;
+      const y = strip ? at.top - menu.offsetHeight - gap : at.top;
+      menu.style.left = `${Math.max(gap, Math.min(x, window.innerWidth - menu.offsetWidth - gap))}px`;
+      menu.style.top = `${Math.max(gap, Math.min(y, window.innerHeight - menu.offsetHeight - gap))}px`;
+      items.find((item) => item.dataset.tool === button.dataset.tool).focus({ preventScroll: true });
+    }
+
+    closeToolMenu() {
+      if (!this.openGroup) return;
+      const { button, menu } = this.openGroup;
+      this.openGroup = null;
+      if (menu.contains(document.activeElement)) button.focus({ preventScroll: true });
+      menu.hidden = true;
+      button.setAttribute("aria-expanded", "false");
+    }
+
+    pickFromMenu(tool) {
+      this.closeToolMenu();
+      this.setTool(tool);
+    }
+
+    /** Make a shared button show, and use, one of its tools. */
+    setToolFace({ button, items }, item) {
+      const { tool, label } = item.dataset;
+      const key = item.getAttribute("aria-keyshortcuts");
+      button.dataset.tool = tool;
+      button.title = `${label} (${key}): press and hold for more`;
+      button.setAttribute("aria-keyshortcuts", key);
+      button.querySelector("svg").replaceWith(item.querySelector("svg").cloneNode(true));
+      button.querySelector("span").textContent = label;
+      for (const other of items) other.setAttribute("aria-checked", String(other === item));
+    }
+
+    /** However the current tool was chosen, its button shows it from now on. */
+    showToolFaces() {
+      for (const group of this.toolGroups) {
+        const item = group.items.find((i) => i.dataset.tool === this.tool);
+        if (!item || group.button.dataset.tool === this.tool) continue;
+        this.setToolFace(group, item);
+        const faces = this.toolGroups.map(({ button }) => [button.dataset.toolGroup, button.dataset.tool]);
+        try {
+          sessionStorage.setItem(TOOL_FACES_KEY, JSON.stringify(Object.fromEntries(faces)));
+        } catch {
+          // Not kept: the buttons still remember until the page is left.
+        }
+      }
+    }
+
     setComparing(on) {
       if (this.comparing === on || (on && (!this.photo || !this.hasPicture))) return;
       this.comparing = on;
@@ -2678,7 +2848,8 @@
 
     updateControls() {
       const root = this.root;
-      root.querySelectorAll("[data-tool]").forEach((b) =>
+      this.showToolFaces();
+      root.querySelectorAll(".tool").forEach((b) =>
         b.setAttribute("aria-pressed", String(b.dataset.tool === this.tool)),
       );
       root.querySelectorAll("[data-brush]").forEach((b) =>

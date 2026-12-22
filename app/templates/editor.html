@@ -24,6 +24,24 @@
   "lasso": "M12 4c4.4 0 8 2 8 4.5S16.4 13 12 13s-8-2-8-4.5S7.6 4 12 4zM8 12.5c0 3 3 3 3 5s-2 3-4 3",
   "blend": "M4 4h16v16H4zM4 12l8-8M4 20L20 4M12 20l8-8",
 } %}
+{# In Photoshop's order: moving and selecting, then painting, stitches, text and shapes.
+   Tools listed together share a button; press and hold it to choose between them. #}
+{% set tool_buttons = [
+  [("hand", "Hand", "N")],
+  [("select", "Select", "S"), ("lasso", "Lasso", "L")],
+  [("wand", "Wand", "W")],
+  [("picker", "Picker", "I")],
+  [("paint", "Paint", "P")],
+  [("stamp", "Stamp", "O")],
+  [("erase", "Erase", "E")],
+  [("fill", "Fill", "F"), ("blend", "Gradient", "J")],
+  [("half", "Half", "H"), ("quarter", "Quarter", "Q"), ("three", "¾ stitch", "T")],
+  [("back", "Backstitch", "B")],
+  [("knot", "Knot", "K")],
+  [("text", "Text", "A")],
+  [("shape", "Shapes", "U")],
+  [("done", "Stitched", "D")],
+] %}
 {% macro icon(path) %}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ path }}"/></svg>{% endmacro %}
 {% block content %}
 <div class="editor" data-editor data-pattern-url="/api/patterns/{{ id }}">
@@ -80,9 +98,10 @@
   </div>
 
   <div class="editor-tools" role="toolbar" aria-label="Tools" aria-orientation="vertical">
-    {% for id_, label, key in [("paint", "Paint", "P"), ("erase", "Erase", "E"), ("fill", "Fill", "F"), ("blend", "Gradient", "J"), ("picker", "Picker", "I"), ("stamp", "Stamp", "O"), ("select", "Select", "S"), ("lasso", "Lasso", "L"), ("wand", "Wand", "W"), ("hand", "Hand", "N"), ("shape", "Shapes", "U"), ("text", "Text", "A"), ("half", "Half", "H"), ("quarter", "Quarter", "Q"), ("three", "¾ stitch", "T"), ("back", "Backstitch", "B"), ("knot", "Knot", "K"), ("done", "Stitched", "D")] %}
+    {% for tools in tool_buttons %}
+    {% set id_, label, key = tools[0] %}
     <button type="button" class="tool" data-tool="{{ id_ }}" aria-pressed="{{ 'true' if id_ == 'paint' else 'false' }}"
-            title="{{ label }} ({{ key }})" aria-keyshortcuts="{{ key }}">{{ icon(icons[id_]) }}<span>{{ label }}</span></button>
+            {% if tools|length > 1 %}data-tool-group="{{ id_ }}" aria-haspopup="menu" aria-expanded="false" aria-controls="tools-{{ id_ }}" {% endif %}title="{{ label }} ({{ key }}){% if tools|length > 1 %}: press and hold for more{% endif %}" aria-keyshortcuts="{{ key }}">{{ icon(icons[id_]) }}<span>{{ label }}</span></button>
     {% endfor %}
     <div class="brush-sizes" role="group" aria-label="Brush size">
       {% for n in [1, 2, 3] %}
@@ -106,6 +125,15 @@
       </select>
     </label>
   </div>
+
+  {# Outside the toolbar, which scrolls and would clip them. #}
+  {% for tools in tool_buttons if tools|length > 1 %}
+  <div class="tool-menu" id="tools-{{ tools[0][0] }}" data-tool-menu="{{ tools[0][0] }}" role="menu" aria-label="{{ tools|map(attribute=1)|join(', ') }}" hidden>
+    {% for id_, label, key in tools %}
+    <button type="button" role="menuitemradio" data-tool="{{ id_ }}" data-label="{{ label }}" aria-checked="{{ 'true' if loop.first else 'false' }}" aria-keyshortcuts="{{ key }}" tabindex="-1">{{ icon(icons[id_]) }}<span>{{ label }}</span><kbd aria-hidden="true">{{ key }}</kbd></button>
+    {% endfor %}
+  </div>
+  {% endfor %}
 
   <section class="editor-main" aria-label="Pattern">
     <div class="tool-options" data-for="shape half quarter three back knot wand done stamp text blend lasso hand" hidden>
@@ -265,6 +293,7 @@
       <h2 id="help-dialog-title">Using the editor</h2>
       <ul class="for-touch">
         <li>Two fingers to move around, pinch to zoom.</li>
+        <li>Press and hold a tool with a corner mark for the others behind it, such as Lasso behind Select.</li>
         <li>With Select, drag to select and drag a selection to move it. Lasso selects whatever you draw round.</li>
         <li>Hand moves around with one finger.</li>
         <li>Stamp paints a copy of another part of the pattern: Set source, tap the part to copy, then paint.</li>
@@ -273,6 +302,7 @@
       </ul>
       <ul class="for-pointer">
         <li>Space and drag, or two fingers, to move around. Ctrl and scroll, or pinch, to zoom.</li>
+        <li>Press and hold (or right-click) a tool with a corner mark for the others behind it, such as Lasso behind Select. From the keyboard: Alt and the down arrow.</li>
         <li>With Select (S), drag to select, Shift and drag to add, drag a selection to move it; R rotates it.</li>
         <li>Lasso (L) selects whatever you draw round. Invert, Grow and Shrink change a selection; Outline backstitches round it.</li>
         <li>Stamp (O): Alt and click where to copy from, then paint somewhere else.</li>
