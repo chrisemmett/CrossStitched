@@ -2,7 +2,7 @@
 {% block step %}4{% endblock %}
 {% block title %}Edit {{ pattern.name }} · CrossStitched{% endblock %}
 {% block body_attrs %}{% endblock %}
-{% block head %}<script src="{{ url_for('static', path='editor.js') }}" defer></script>{% endblock %}
+{% block head %}<script src="{{ static_url('editor.js') }}" defer></script>{% endblock %}
 {% block main_attrs %} class="editor-page"{% endblock %}
 {% set icons = {
   "paint": "M18 3l3 3-11 11H7v-3L18 3zM4 21h8",
@@ -136,6 +136,19 @@
   {% endfor %}
 
   <section class="editor-main" aria-label="Pattern">
+    <p class="editor-message muted" data-message role="status" aria-live="polite"></p>
+    <div class="editor-stage">
+      <canvas tabindex="0" role="img" aria-label="Pattern, {{ pattern.width }} by {{ pattern.height }} stitches"></canvas>
+    </div>
+  </section>
+
+  {# Beside the pattern, never above it: choosing a tool mustn't move the picture. #}
+  <div class="editor-side">
+  <section class="editor-options" data-options="open" aria-label="Tool options" hidden>
+    <button type="button" class="options-head" data-control="options-toggle" aria-expanded="true" aria-controls="options-body" title="Show or hide the options">
+      <span data-options-title></span>{{ icon("M6 9l6 6 6-6") }}
+    </button>
+    <div class="options-body" id="options-body">
     <div class="tool-options" data-for="shape half quarter three back knot wand done stamp text blend lasso hand" hidden>
       <span data-for="shape" class="option-group" role="group" aria-label="Shape">
         <button type="button" class="secondary" data-shape="line" aria-pressed="true" title="Line">Line</button>
@@ -202,9 +215,6 @@
       <button type="button" class="secondary" data-control="sel-cancel" title="Cancel (Esc)">Cancel</button>
       <label class="choice"><input type="checkbox" data-control="paste-erases"> Empty squares erase when pasting</label>
     </div>
-    <p class="editor-message muted" data-message role="status" aria-live="polite"></p>
-    <div class="editor-stage">
-      <canvas tabindex="0" role="img" aria-label="Pattern, {{ pattern.width }} by {{ pattern.height }} stitches"></canvas>
     </div>
   </section>
 
@@ -253,6 +263,7 @@
       </li>
     </template>
   </aside>
+  </div>
 
   <dialog class="editor-dialog" data-dialog="thread" aria-labelledby="thread-dialog-title">
     <form method="dialog">

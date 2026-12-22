@@ -388,6 +388,21 @@ def test_editor_toolbar_order_and_shared_buttons(client: TestClient, pattern_id:
     assert set(re.findall(r'data-tool-group="(\w+)"', html)) == set(menus)
 
 
+def test_tool_options_sit_beside_the_pattern(client: TestClient, pattern_id: int) -> None:
+    html = client.get(f"/patterns/{pattern_id}/edit").text
+    main = html.split('<section class="editor-main"')[1].split("</section>")[0]
+    assert "tool-options" not in main and "selection-bar" not in main
+    side = html.split('<div class="editor-side">')[1]
+    assert side.index("tool-options") < side.index("selection-bar") < side.index("editor-threads")
+
+
+def test_static_files_are_versioned(client: TestClient, pattern_id: int) -> None:
+    html = client.get(f"/patterns/{pattern_id}/edit").text
+    for name in ("styles.css", "editor.js", "stage.js"):
+        url = re.search(rf'"([^"]*/static/{re.escape(name)}\?v=[0-9a-f]+)"', html)
+        assert url and client.get(url[1]).status_code == 200
+
+
 # Quality of life: shapes, wand, mirror, progress, tidy, canvas size, sorting and merging
 
 
