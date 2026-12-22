@@ -812,6 +812,7 @@ fieldset.field {
 .editor-tools,
 .editor-bar,
 .editor-threads,
+.editor-options,
 .editor-dialog {
   background: var(--glass);
   backdrop-filter: var(--glass-blur);
@@ -1926,6 +1927,7 @@ main.editor-page {
 }
 
 .editor {
+  position: relative; /* tool options and messages float over the pattern's grid area */
   height: 100%;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -2109,6 +2111,7 @@ main.editor-page {
 
 .editor-main {
   grid-area: main;
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -2347,30 +2350,142 @@ main.editor-page {
   margin-top: 0.4rem;
 }
 
+/* Over the pattern, so a message never moves it. */
 .editor-message {
-  min-height: 1.4em;
+  position: absolute;
+  z-index: 2;
+  top: 0.6rem;
+  left: 0.6rem;
+  max-width: calc(100% - 1.2rem);
   margin: 0;
+  padding: 0.35rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: rgb(255 250 243 / 94%);
+  box-shadow: var(--shadow-sm);
+  color: var(--ink);
   font-size: 0.88rem;
+  pointer-events: none;
 }
 
 .editor-message:empty {
   display: none;
 }
 
-.tool-options,
-.selection-bar {
+/* The current tool's options. With the threads open they dock above them; with
+   the threads closed they are a card over the pattern's right edge; and on a
+   narrow screen, a strip along its bottom edge. The pattern never moves. */
+.editor-side {
+  display: contents;
+}
+
+.editor-options {
+  grid-area: main;
+  position: absolute;
+  z-index: 4;
+  top: 0.5rem;
+  right: 0.5rem;
+  width: 17.5rem;
+  max-height: calc(100% - 1rem);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), rgb(255 250 243 / 94%);
+  animation: bar-in 0.25s var(--ease-journey);
+}
+
+@media (width >= 62rem) {
+  [data-threads="open"] .editor-side {
+    grid-area: threads;
+    width: 18rem;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  [data-threads="open"] .editor-options {
+    position: static;
+    flex: none;
+    width: auto;
+    max-height: 60%;
+  }
+
+  [data-threads="open"] .editor-threads {
+    flex: 1;
+  }
+
+  /* Clear of the card. */
+  [data-threads="closed"]:has(.editor-options:not([hidden])) .editor-message {
+    max-width: calc(100% - 19.2rem);
+  }
+}
+
+.editor-options .options-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.editor-options .options-head:hover {
+  filter: none;
+  background: rgb(255 255 255 / 45%);
+}
+
+.options-head svg {
+  transform: rotate(180deg);
+}
+
+[data-options="closed"] .options-head svg {
+  transform: none;
+}
+
+[data-options="closed"] .options-body {
+  display: none;
+}
+
+.options-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.1rem 0.75rem 0.75rem;
+}
+
+.tool-options {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 0.75rem;
   align-items: center;
-  padding: 0.4rem 0.6rem;
-  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--glass);
-  backdrop-filter: var(--glass-blur);
-  border: 1px solid rgb(154 69 25 / 22%);
-  border-radius: var(--radius);
-  box-shadow: var(--glass-shine), var(--shadow-sm);
+  gap: 0.6rem 0.75rem;
   font-size: 0.9rem;
-  animation: bar-in 0.35s var(--ease-journey);
+}
+
+.selection-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.4rem;
+  font-size: 0.86rem;
+}
+
+.tool-options:not([hidden]) + .selection-bar {
+  margin-top: 0.75rem;
+}
+
+.selection-bar :is([data-control^="sel-flip"], [data-control^="sel-rotate"], [data-control="sel-place"], [data-control="sel-cancel"]) {
+  grid-column: span 2;
+}
+
+.selection-bar :is(.bar-divider, .choice) {
+  grid-column: 1 / -1;
 }
 
 @keyframes bar-in {
@@ -2390,6 +2505,11 @@ main.editor-page {
   min-height: 34px;
   padding: 0 0.8rem;
   font-size: 0.86rem;
+}
+
+.selection-bar button {
+  padding: 0 0.2rem;
+  font-size: 0.82rem;
 }
 
 .tool-options select {
@@ -2430,8 +2550,7 @@ main.editor-page {
 }
 
 .bar-divider {
-  width: 1px;
-  align-self: stretch;
+  height: 1px;
   background: rgb(154 69 25 / 22%);
 }
 
@@ -3389,19 +3508,68 @@ body:has(.editor-page) :is(.site-header, .editor-page *) {
     min-width: 2.9rem;
   }
 
-  /* One row that scrolls sideways, so a tool's options never take two. */
-  .tool-options,
-  .selection-bar {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
+  /* Tool options: one row that scrolls sideways, over the pattern's bottom edge. */
+  .editor-options {
+    inset: auto 0.4rem 0.4rem;
+    width: auto;
+    max-width: max-content;
+    max-height: none;
+    flex-direction: row;
+    align-items: center;
+    overflow: hidden;
+  }
+
+  .options-head svg {
+    transform: rotate(90deg);
+  }
+
+  [data-options="closed"] .options-head svg {
+    transform: rotate(-90deg);
+  }
+
+  .options-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.3rem 0.75rem 0.3rem 0.1rem;
+    overflow: auto hidden;
     scrollbar-width: none;
     white-space: nowrap;
+  }
+
+  .tool-options,
+  .selection-bar {
+    flex: none;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .tool-options:not([hidden]) + .selection-bar {
+    margin-top: 0;
   }
 
   .tool-options > *,
   .selection-bar > * {
     flex: none;
+  }
+
+  /* The controls come first; the hint is there to scroll to. */
+  .tool-options > .muted {
+    order: 1;
+  }
+
+  .selection-bar button {
+    padding: 0 0.8rem;
+  }
+
+  .bar-divider {
+    width: 1px;
+    height: auto;
+    align-self: stretch;
   }
 }
 

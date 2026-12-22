@@ -6,11 +6,11 @@
   <title>{% block title %}CrossStitched{% endblock %}</title>
   <meta name="theme-color" content="#f3e8da">
   <link rel="preload" href="{{ url_for('static', path='fonts/Fraunces-latin.woff2') }}" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="{{ url_for('static', path='styles.css') }}">
+  <link rel="stylesheet" href="{{ static_url('styles.css') }}">
   {# Full page loads: hold the first paint until the page body is in, so the transition never shows an empty frame. #}
   <link rel="expect" href="#content" blocking="render">
-  <script src="{{ url_for('static', path='vendor/htmx-2.0.11.min.js') }}" defer></script>
-  <script src="{{ url_for('static', path='stage.js') }}" defer></script>
+  <script src="{{ static_url('vendor/htmx-2.0.11.min.js') }}" defer></script>
+  <script src="{{ static_url('stage.js') }}" defer></script>
   <script>
     // Page transitions as a journey. Each page has a depth (data-step on
     // <html>): going deeper slides forward, coming back slides back, same

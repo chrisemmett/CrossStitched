@@ -20,6 +20,7 @@
   const ACCENT = "#9A4519"; // the rust thread colour in styles.css
   const FADE = 0.78; // how far other threads fade towards white while one is highlighted
   const LONG_PRESS_MS = 550;
+  const MESSAGE_MS = 7000; // how long a message stays over the pattern
   const THREADS_KEY = "crossstitched-threads";
   const AUTOSAVE_MS = 2000; // after a change to the stitches or threads
   const VIEW_SAVE_MS = 5000; // after only a zoom or scroll
@@ -2198,13 +2199,26 @@
       this.zoomAt(this.cssWidth / 2, this.cssHeight / 2, this.zoom * factor);
     }
 
+    /** The room left by tool options floating over the pattern: a strip along the bottom, or a card on the right. */
+    clearArea() {
+      const area = { width: this.cssWidth, height: this.cssHeight };
+      const el = this.optionsEl;
+      if (el.hidden || el.dataset.options !== "open" || getComputedStyle(el).position !== "absolute") return area;
+      const stage = this.stage.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      if (matchMedia("(width < 62rem)").matches) area.height = box.top - stage.top;
+      else area.width = box.left - stage.left;
+      return area;
+    }
+
     fit() {
       const pad = 24;
-      const zx = (this.cssWidth - 2 * pad) / (this.w * BASE_CELL);
-      const zy = (this.cssHeight - 2 * pad) / (this.h * BASE_CELL);
+      const { width, height } = this.clearArea();
+      const zx = (width - 2 * pad) / (this.w * BASE_CELL);
+      const zy = (height - 2 * pad) / (this.h * BASE_CELL);
       this.zoom = clamp(Math.min(zx, zy), MIN_ZOOM, MAX_ZOOM);
-      this.ox = (this.cssWidth - this.w * this.cellCss()) / 2;
-      this.oy = (this.cssHeight - this.h * this.cellCss()) / 2;
+      this.ox = (width - this.w * this.cellCss()) / 2;
+      this.oy = (height - this.h * this.cellCss()) / 2;
       this.viewMoved();
     }
 
@@ -2577,6 +2591,12 @@
       on("fit-menu", "click", () => this.fit());
       on("threads-toggle", "click", () => this.setThreadsOpen(root.dataset.threads !== "open", true));
       this.initThreadsPanel();
+      this.optionsEl = root.querySelector(".editor-options");
+      on("options-toggle", "click", (e) => {
+        const open = this.optionsEl.dataset.options !== "open";
+        this.optionsEl.dataset.options = open ? "open" : "closed";
+        e.currentTarget.setAttribute("aria-expanded", String(open));
+      });
       // A bar menu closes once a button in it is chosen, on a click elsewhere,
       // or when another opens. The View menu stays open while boxes are ticked.
       const menus = [...root.querySelectorAll("[data-menu]")];
@@ -2887,7 +2907,11 @@
       for (const n of ["sel-flip-h", "sel-flip-v", "sel-rotate-cw", "sel-rotate-ccw"]) {
         set(n, "disabled", !this.floating && !hasSel);
       }
-      for (const n of ["sel-place", "sel-cancel"]) set(n, "disabled", !this.floating);
+      for (const n of ["sel-place", "sel-cancel"]) set(n, "hidden", !this.floating);
+      const toolOptions = root.querySelector(".tool-options");
+      this.optionsEl.hidden = toolOptions.hidden && selBar.hidden;
+      root.querySelector("[data-options-title]").textContent =
+        root.querySelector(`.tool[data-tool=${this.tool}] span`).textContent;
       // While something is being placed, the buttons for a selection make way for Place.
       root.querySelectorAll("[data-sel-only]").forEach((el) => {
         el.hidden = !!this.floating;
@@ -3752,7 +3776,17 @@
     // Selection, copy and paste
 
     say(text) {
-      if (this.messageEl) this.messageEl.textContent = text;
+      if (!this.messageEl) return;
+      this.messageEl.textContent = text;
+      // It floats over the pattern, so it goes once read, unless it says how to finish something.
+      clearTimeout(this.messageTimer);
+      if (!text) return;
+      const clear = () => {
+        const busy = this.floating || this.line || this.shapeDrag || this.blendDrag || this.stampArmed;
+        if (busy) this.messageTimer = setTimeout(clear, MESSAGE_MS);
+        else this.messageEl.textContent = "";
+      };
+      this.messageTimer = setTimeout(clear, MESSAGE_MS);
     }
 
     clampCell(c) {
