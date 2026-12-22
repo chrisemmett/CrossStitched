@@ -1011,22 +1011,34 @@ fieldset.field {
 }
 
 .inventory-list {
-  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
 }
 
+/* Every card is laid out the same whatever its name or number: the swatch, then the DMC
+   number with the skeins and the remove button on one line, and the name on one line under it. */
 .thread-card {
-  grid-template-columns: 2.5rem 1fr auto;
+  grid-template-columns: 2.5rem minmax(0, 1fr) auto auto;
   grid-template-rows: auto auto;
-  row-gap: 0.1rem;
+  align-items: center;
+  column-gap: 0.6rem;
+  row-gap: 0.15rem;
 }
 
 .thread-card .swatch {
   grid-row: 1 / span 2;
 }
 
-.thread-card .name {
+.thread-card .dmc {
   grid-column: 2;
+  grid-row: 1;
+}
+
+.thread-card .name {
+  grid-column: 2 / -1;
   grid-row: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .thread-card .qty-form {
@@ -1035,23 +1047,52 @@ fieldset.field {
   display: flex;
   align-items: center;
   gap: 0.35rem;
+  margin: 0;
   font-size: 0.82rem;
   color: var(--muted);
 }
 
 .thread-card .qty-form input {
-  width: 4.2rem;
+  width: 3.6rem;
   min-height: 2rem;
   padding: 0.1rem 0.4rem;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
+/* "skein" and "skeins" take the same room, so the boxes line up down the page. */
+.thread-card .qty-form label {
+  width: 2.9rem;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+}
+
 .thread-card .remove-form {
-  grid-column: 3;
-  grid-row: 2;
-  justify-self: end;
-  font-size: 0.82rem;
+  grid-column: 4;
+  grid-row: 1;
+  margin: 0;
+}
+
+.thread-card .remove-thread {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+
+.thread-card .remove-thread:hover,
+.thread-card .remove-thread:focus-visible {
+  background: var(--danger-soft);
+  border-color: var(--danger-line);
+  color: var(--danger);
 }
 
 /* Threads worth buying, under a conversion preview. */
@@ -3343,6 +3384,271 @@ body:has(:is(.editor-page, .stitch-page)) {
 
 body:has(:is(.editor-page, .stitch-page)) :is(.site-header, .editor-page *, .stitch-page *) {
   backdrop-filter: none;
+}
+
+/* New pattern: laid out like the editor. On a screen with the room, the page fills the
+   window and nothing scrolls but the two side panels; the picture takes what is left.
+   Smaller screens keep an ordinary page: picture, settings, then the result. */
+
+.workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "bar" "stage" "settings" "result";
+  gap: 1rem;
+}
+
+.workbench-bar {
+  grid-area: bar;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1.25rem;
+}
+
+.workbench-bar .journey,
+.workbench-bar .eyebrow,
+.workbench-bar h1,
+.workbench-bar .actions {
+  margin: 0;
+}
+
+.workbench-bar h1 {
+  font-size: 1.6rem;
+}
+
+.workbench-bar .actions {
+  margin-left: auto;
+}
+
+.workbench-bar .notice {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+.workbench > .stage {
+  grid-area: stage;
+  margin: 0;
+  min-width: 0;
+}
+
+.workbench-settings,
+.workbench-result {
+  min-width: 0;
+  padding: 1rem 1.15rem 1.15rem;
+  border-radius: var(--radius-lg);
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shine), var(--shadow);
+}
+
+.workbench-settings {
+  grid-area: settings;
+}
+
+.workbench-result {
+  grid-area: result;
+}
+
+.workbench-settings h2,
+.workbench-result h2 {
+  margin: 0 0 0.7rem;
+  font-size: 1.15rem;
+}
+
+.workbench-result h2:not(:first-child) {
+  margin-top: 1.1rem;
+}
+
+.workbench-settings input:not([type="checkbox"], [type="radio"], [type="hidden"]),
+.workbench-settings select {
+  width: 100%;
+}
+
+.workbench-settings .range-row input[type="number"] {
+  width: 4.75rem;
+  flex: none;
+  min-height: 2.4rem;
+  padding: 0 0.5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.workbench-settings .field {
+  margin-bottom: 0.7rem;
+}
+
+.workbench-settings .field-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 0.6rem;
+}
+
+.workbench-settings .hint {
+  margin-top: -0.1rem;
+}
+
+.workbench-settings .hint {
+  margin-bottom: 0.6rem;
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.workbench-settings .choice {
+  min-height: 30px;
+}
+
+.workbench-settings .aside-warning {
+  margin: 0 0 0.9rem;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.workbench-settings .aside-warning p:last-child {
+  margin-bottom: 0;
+}
+
+.workbench-settings .aside-note {
+  margin: 0.4rem 0 0;
+  padding-top: 0.6rem;
+}
+
+/* The result, in a narrow column: small facts two abreast, threads one to a line. */
+.workbench-result .facts {
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: 0.4rem;
+  margin: 0 0 0.8rem;
+}
+
+.workbench-result .facts > div {
+  padding: 0.45rem 0.65rem;
+  border-radius: var(--radius-sm);
+}
+
+.workbench-result .facts dt {
+  font-size: 0.66rem;
+}
+
+.workbench-result .facts dd {
+  margin-top: 0.05rem;
+  font-size: 0.92rem;
+}
+
+.workbench-result .notice,
+.workbench-result > p {
+  margin: 0 0 0.7rem;
+  font-size: 0.88rem;
+}
+
+.workbench-result .swatches {
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.4rem;
+  margin-top: 0;
+}
+
+.workbench-result .swatch-card {
+  grid-template-columns: 1.9rem minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  column-gap: 0.6rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--radius-sm);
+}
+
+.workbench-result .swatch-card .swatch {
+  grid-row: 1 / span 2;
+  width: 1.9rem;
+  height: 1.9rem;
+}
+
+.workbench-result .swatch-card .name {
+  grid-column: 2 / -1;
+  grid-row: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workbench-result .swatch-card .qty {
+  grid-column: 3;
+  grid-row: 1;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.workbench-result .suggestions {
+  margin-top: 1.1rem;
+  padding-top: 0.9rem;
+}
+
+.workbench-result .suggestions .swatch-card {
+  grid-template-rows: auto auto auto;
+}
+
+.workbench-result .suggestions .swatch-card .swatch {
+  grid-row: 1 / span 3;
+}
+
+.workbench-result .suggestions .swatch-card .qty {
+  grid-column: 2 / -1;
+  grid-row: 3;
+  text-align: left;
+  white-space: normal;
+}
+
+@media (width >= 62rem) and (height >= 36rem) {
+  body:has(main.workbench-page) {
+    min-height: 0;
+  }
+
+  body:has(main.workbench-page) .site-header {
+    max-width: none;
+    margin-inline: 1rem;
+  }
+
+  main.workbench-page {
+    max-width: none;
+    padding: 0.85rem 1rem;
+    height: calc(100dvh - var(--header-h) - var(--header-gap));
+  }
+
+  .workbench {
+    height: 100%;
+    grid-template-columns: 19rem minmax(0, 1fr) 19rem;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      "bar bar bar"
+      "settings stage result";
+    gap: 0.75rem;
+  }
+
+  .workbench-settings,
+  .workbench-result {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  /* The picture fills the middle, whatever its shape: the frame is sized from the room
+     the canvas actually has, not from a fixed height. */
+  .workbench > .stage {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .workbench .stage-canvas {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    container-type: size;
+  }
+
+  .workbench .frame {
+    width: min(100cqw - 2rem, (100cqh - 2rem) * var(--ratio, 1));
+  }
+
+  .workbench-result .swatches {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Stitch mode: the chart fills the window, the threads sit beside it (below it on a phone). */

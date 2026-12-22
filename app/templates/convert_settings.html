@@ -2,16 +2,21 @@
 {% block step %}2{% endblock %}
 {% block title %}Settings for {{ form.name }} · CrossStitched{% endblock %}
 {% from "_macros.html" import slider_with_number, journey, view_toggle %}
+{% block main_attrs %} class="workbench-page"{% endblock %}
 {% block content %}
-{{ journey(2) }}
-<h1>New pattern</h1>
-<p class="actions page-head">
-  <button type="submit" form="convert-form" class="accent">Create pattern</button>
-  <a class="button secondary" href="/convert">Choose another picture</a>
-</p>
-{% if error %}<div class="notice notice-error" role="alert">{{ error }}</div>{% endif %}
-<div class="studio">
-  <div class="studio-main">
+{# Laid out like the editor: the page fills the window, with the settings on the left, the
+   picture in the middle taking all the room left over, and what the settings produce on
+   the right. Each side scrolls on its own if it has to, so the picture never moves. #}
+<div class="workbench">
+  <header class="workbench-bar">
+    {{ journey(2) }}
+    <h1>New pattern</h1>
+    <p class="actions">
+      <a class="button secondary" href="/convert">Choose another picture</a>
+      <button type="submit" form="convert-form" class="accent">Create pattern</button>
+    </p>
+    {% if error %}<div class="notice notice-error" role="alert">{{ error }}</div>{% endif %}
+  </header>
     {# One view of the picture: the original, where the crop is drawn, or the
        preview, which sits exactly where the crop is, the rest left clear. #}
     <figure class="stage" data-stage data-view="preview" aria-labelledby="stage-heading">
@@ -40,14 +45,13 @@
         </div>
       </div>
     </figure>
-    <div id="preview" aria-live="polite"><p class="muted">Working out your pattern…</p></div>
-  </div>
+  <section id="preview" class="workbench-result" aria-live="polite" aria-label="The pattern these settings make"><p class="muted">Working out your pattern…</p></section>
 
-  <form id="convert-form" class="studio-aside convert-settings panel" method="post" action="/convert/{{ upload.id }}"
+  <form id="convert-form" class="workbench-settings convert-settings" method="post" action="/convert/{{ upload.id }}"
         hx-post="/convert/{{ upload.id }}/preview" hx-target="#preview"
         hx-trigger="load, input delay:400ms, change" hx-sync="this:queue last"
         hx-indicator="#preview-busy" hx-boost="false">
-    <h2>Settings</h2>
+    <h2 class="visually-hidden">Settings</h2>
     <div class="field">
       <label for="name">Name</label>
       <input id="name" name="name" value="{{ form.name }}" maxlength="200">
@@ -60,27 +64,29 @@
       <label for="colours">Colours</label>
 {{ slider_with_number("colours", "Number of colours", limits.min_colours, limits.max_colours, form.colours) }}
     </div>
+    <div class="field-pair">
     <div class="field">
       <label for="fabric_count">Fabric</label>
       <select id="fabric_count" name="fabric_count">
         {% for c in fabric_counts %}<option value="{{ c }}"{% if c == form.fabric_count %} selected{% endif %}>{{ c }} count</option>{% endfor %}
       </select>
     </div>
-    <fieldset class="field">
-      <legend>Tidy stray stitches</legend>
-      {% for value, label in tidy_choices %}
-      <label class="choice"><input type="radio" name="tidy" value="{{ value }}"{% if value == form.tidy %} checked{% endif %}> {{ label }}</label>
-      {% endfor %}
-    </fieldset>
+    <div class="field">
+      <label for="tidy">Tidy strays</label>
+      <select id="tidy" name="tidy">
+        {% for value, label in tidy_choices %}<option value="{{ value }}"{% if value == form.tidy %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </div>
+    </div>
     <label class="choice"><input type="checkbox" name="dither"{% if form.dither %} checked{% endif %}> Blend colours (dithering)</label>
-    <p class="muted hint">Smoother shading, but more single stitches.</p>
+    <p class="muted hint">Smoother shading, more single stitches.</p>
     <div class="field background-field" data-background>
       <span class="field-label" id="background-label">Background</span>
       <div class="button-row">
         <button type="button" class="secondary" data-bg-pick aria-pressed="false" aria-describedby="background-hint">Remove the background</button>
         <button type="button" class="link" data-bg-clear{% if not form.background %} hidden{% endif %}>Put it back</button>
       </div>
-      <p id="background-hint" class="muted hint" data-bg-hint>Press the button, then click the backdrop in the preview. Click again wherever some is left.</p>
+      <p id="background-hint" class="muted hint" data-bg-hint>Then click the backdrop in the preview.</p>
       <div data-bg-amount{% if not form.background %} hidden{% endif %}>
         <label for="tolerance">How much to remove</label>
 {{ slider_with_number("tolerance", "How much background to remove", limits.min_tolerance, limits.max_tolerance, form.tolerance) }}
@@ -88,7 +94,7 @@
       <input type="hidden" name="background" value="{{ form.background }}" data-bg-input>
     </div>
     <label class="choice"><input type="checkbox" name="keep_photo"{% if form.keep_photo %} checked{% endif %}> Keep the photo in the pattern file</label>
-    <p class="muted hint">Handy for comparing later; makes the file bigger.</p>
+    <p class="muted hint">To compare later; makes the file bigger.</p>
     {# The crop, set by the marquee over the photo. #}
     {% for side in ["left", "right", "top", "bottom"] %}
     <input type="hidden" name="trim_{{ side }}" value="{{ form['trim_' ~ side] }}" data-trim="{{ side }}">
