@@ -1054,6 +1054,22 @@ fieldset.field {
   font-size: 0.82rem;
 }
 
+/* Threads worth buying, under a conversion preview. */
+
+.suggestions {
+  margin-top: 1.75rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.suggestions h2 {
+  margin-top: 0;
+}
+
+.suggestions .hint {
+  margin-top: 0.75rem;
+}
+
 /* Tables */
 
 .overrides,

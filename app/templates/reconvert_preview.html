@@ -23,4 +23,7 @@
   </li>
   {% endfor %}
 </ul>
+{% if suggest_url %}
+<div hx-post="{{ suggest_url }}" hx-include="#reconvert-form" hx-trigger="load" hx-swap="outerHTML"></div>
+{% endif %}
 {% endif %}

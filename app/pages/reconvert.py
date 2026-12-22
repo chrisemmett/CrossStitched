@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from app import store
 from app.api import patterns as patterns_api
 from app.api import reconvert as rc
-from app.api.convert import form_errors
+from app.api.convert import form_errors, suggestions
 from app.core.convert import MAX_COLOURS, MIN_COLOURS
 from app.core.pattern import Pattern
 from app.core.preview import png_data_uri, render_grid
@@ -95,8 +95,23 @@ async def reconvert_preview(request: Request, conn: Conn, pattern_id: int) -> HT
             "result": done.result,
             "warnings": done.warnings,
             "full_range": done.full_range,
+            "suggest_url": None
+            if done.full_range
+            else f"/patterns/{pattern_id}/reconvert/suggestions",
         }
     return templates.TemplateResponse(request, "reconvert_preview.html", context)
+
+
+@router.post("/patterns/{pattern_id}/reconvert/suggestions", response_class=HTMLResponse)
+async def reconvert_suggestions(request: Request, conn: Conn, pattern_id: int) -> HTMLResponse:
+    """Threads worth buying for this pattern's picture, fetched after the preview."""
+    pattern = _load(conn, pattern_id)
+    try:
+        form = rc.read_form(dict(await request.form()))
+        found = suggestions(conn, rc.source_image(pattern).image, rc.settings_for(pattern, form))
+    except (ValidationError, ValueError):
+        found = []  # the preview has already said what is wrong
+    return templates.TemplateResponse(request, "suggestions.html", {"suggestions": found})
 
 
 @router.post("/patterns/{pattern_id}/reconvert", response_model=None)

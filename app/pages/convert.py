@@ -152,8 +152,22 @@ async def preview(request: Request, conn: Conn, upload_id: str) -> HTMLResponse:
             "counts": [int(c) for c in r.counts],
             "total": int(np.sum(r.counts)),
             "form": form,
+            "suggest_url": None if result.full_range else f"/convert/{upload_id}/suggestions",
         }
     return templates.TemplateResponse(request, "convert_preview.html", context)
+
+
+@router.post("/convert/{upload_id}/suggestions", response_class=HTMLResponse)
+async def suggestions(request: Request, conn: Conn, upload_id: str) -> HTMLResponse:
+    """Threads worth buying for this picture, fetched after the preview so it never waits."""
+    try:
+        form = await _read_form(request)
+        upload = conv.get_upload(conn, upload_id)
+        h, w = upload.image.shape[:2]
+        found = conv.suggestions(conn, upload.image, form.settings(w, h))
+    except (ValidationError, HTTPException, ValueError):
+        found = []  # the preview has already said what is wrong
+    return templates.TemplateResponse(request, "suggestions.html", {"suggestions": found})
 
 
 # Step 3: create

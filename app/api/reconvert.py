@@ -81,6 +81,22 @@ def has_picture(pattern: Pattern) -> bool:
     return bool((flat != flat[0]).any())
 
 
+def settings_for(pattern: Pattern, form: ReconvertForm) -> ConvertSettings:
+    """The conversion that fills the picture's frame exactly, with the form's choices."""
+    frame = pattern.source.frame or (0, 0, pattern.width, pattern.height)
+    background = None
+    if pattern.settings.background and not form.restore_background:
+        background = Background.from_dict(pattern.settings.background)
+    return ConvertSettings(
+        width=frame[2],
+        colours=form.colours,
+        tidy=form.tidy,
+        dither=form.dither,
+        height=frame[3],
+        background=background,
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class Reconverted:
     pattern: Pattern
@@ -97,17 +113,7 @@ def run(conn: sqlite3.Connection, pattern: Pattern, form: ReconvertForm) -> Reco
     source = source_image(pattern)
     threads, full_range = available_threads(conn)
     frame = pattern.source.frame or (0, 0, pattern.width, pattern.height)
-    background = None
-    if pattern.settings.background and not form.restore_background:
-        background = Background.from_dict(pattern.settings.background)
-    settings = ConvertSettings(
-        width=frame[2],
-        colours=form.colours,
-        tidy=form.tidy,
-        dither=form.dither,
-        height=frame[3],
-        background=background,
-    )
+    settings = settings_for(pattern, form)
     result = convert(source.image, threads, settings)
     if pattern.source.frame is not None:
         result = place_in_frame(result, frame, pattern.width, pattern.height)

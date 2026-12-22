@@ -34,6 +34,7 @@ from app.core.convert import (
 from app.core.dmc import DmcShade
 from app.core.pattern import Fabric, Pattern, pattern_from_conversion, utc_now
 from app.core.preview import WIDE_GRID_WARNING, chart_pages
+from app.core.suggest import Suggestion, suggest_threads
 from app.export.stitch_json import (
     IMAGE_MAX,
     THUMBNAIL_MAX,
@@ -254,6 +255,19 @@ def available_threads(conn: sqlite3.Connection) -> tuple[list[DmcShade], bool]:
     if owned:
         return owned, False
     return list(table.values()), True
+
+
+def suggestions(
+    conn: sqlite3.Connection, image: RGBA, settings: ConvertSettings
+) -> list[Suggestion]:
+    """Threads not in the inventory that would each bring this conversion closer to the
+    picture. None while every shade counts as owned: there is nothing left to buy."""
+    owned, full_range = available_threads(conn)
+    if full_range:
+        return []
+    have = {t.dmc for t in owned}
+    others = [t for t in shades(conn).values() if t.dmc not in have]
+    return suggest_threads(image, owned, others, settings)
 
 
 @dataclass(frozen=True, slots=True)

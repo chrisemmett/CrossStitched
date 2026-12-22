@@ -1,0 +1,18 @@
+{# Threads worth buying, swapped in under the preview once it has been worked out. #}
+{% if suggestions %}
+<section class="suggestions" aria-labelledby="suggest-heading">
+  <h2 id="suggest-heading">Worth buying</h2>
+  <p class="muted">One more thread could bring this pattern closer to your picture. Each is judged on its own, with the same number of colours.</p>
+  <ul class="swatches">
+    {% for s in suggestions %}
+    <li class="swatch-card">
+      <span class="swatch" style="background: {{ s.shade.hex }}" aria-hidden="true"></span>
+      <span class="dmc">{{ s.shade.dmc }}</span>
+      <span class="name">{{ s.shade.name }}</span>
+      <span class="qty">about {{ (s.improvement * 100) | round | int }}% closer, {{ "{:,}".format(s.stitches) }} stitch{{ "" if s.stitches == 1 else "es" }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="muted hint">Not used unless you buy it: <a href="/inventory">add it to your inventory</a> and the preview will pick it up.</p>
+</section>
+{% endif %}
