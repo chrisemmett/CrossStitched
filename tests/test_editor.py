@@ -396,6 +396,14 @@ def test_tool_options_sit_beside_the_pattern(client: TestClient, pattern_id: int
     assert side.index("tool-options") < side.index("selection-bar") < side.index("editor-threads")
 
 
+def test_editor_page_can_edit_backstitch(client: TestClient, pattern_id: int) -> None:
+    html = client.get(f"/patterns/{pattern_id}/edit").text
+    for mode in ("draw", "edit"):
+        assert f'data-back-mode="{mode}"' in html
+    for control in ("back-delete-line", "back-delete-point", "back-recolour"):
+        assert f'data-control="{control}"' in html
+
+
 def test_static_files_are_versioned(client: TestClient, pattern_id: int) -> None:
     html = client.get(f"/patterns/{pattern_id}/edit").text
     for name in ("styles.css", "editor.js", "stage.js"):
