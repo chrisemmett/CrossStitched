@@ -12,6 +12,7 @@
   const MIN_ZOOM = 0.25;
   const MAX_ZOOM = 8;
   const ZOOM_STEP = 1.25;
+  const ZOOM_GLIDE_MS = 45; // how quickly wheel and trackpad zooming catches up with the hand
   const SYMBOL_MIN_CELL = 14; // symbols only when a stitch is at least this many CSS pixels
   const MINOR_GRID_MIN_CELL = 4; // below this, only every tenth line
   const UNDO_LIMIT = 200;
@@ -140,6 +141,37 @@
   /** Grid points sit on intersections, cell centres and edge midpoints: steps of 0.5. */
   function snapHalf(v) {
     return Math.round(v * 2) / 2;
+  }
+
+  /** How far the point (px, py) is from the segment (x0, y0)-(x1, y1). */
+  function segmentDistance(px, py, x0, y0, x1, y1) {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 ? clamp(((px - x0) * dx + (py - y0) * dy) / len2, 0, 1) : 0;
+    return Math.hypot(px - x0 - t * dx, py - y0 - t * dy);
+  }
+
+  const samePoint = (a, b) => a[0] === b[0] && a[1] === b[1];
+
+  /** A backstitch line that ends where it starts, as Outline makes. */
+  function isLoop(points) {
+    return points.length > 3 && samePoint(points[0], points[points.length - 1]);
+  }
+
+  /** A line's points with one moved. A loop's first and last point are one point, so they move together. */
+  function withPointAt(points, k, p) {
+    const last = points.length - 1;
+    const both = isLoop(points) && (k === 0 || k === last);
+    return points.map((q, i) => (i === k || (both && (i === 0 || i === last)) ? p : q));
+  }
+
+  /** A line's points with one taken out. A loop stays closed while it has corners enough. */
+  function withoutPoint(points, k) {
+    const last = points.length - 1;
+    if (!isLoop(points)) return points.filter((_, i) => i !== k);
+    const corners = points.slice(0, last).filter((_, i) => i !== k % last);
+    return corners.length > 2 ? [...corners, corners[0]] : corners;
   }
 
   /** Does the segment (x0, y0)-(x1, y1) pass through the rectangle's inside? (Liang-Barsky) */
@@ -769,6 +801,10 @@
       this.wraps = 2;
       this.strandsOverride = 0; // 0: the pattern's default for the stitch type
       this.line = null; // backstitch being drawn: {t, points}
+      this.backMode = "draw"; // the Backstitch tool: draw | edit
+      this.backSel = null; // the line being edited, one of layers.back
+      this.backPoint = null; // which of its points is picked, if any
+      this.backDrag = null; // {kind: point | bend | line, k, line, gx, gy, layers}
       this.showCentre = true;
       this.mirror = "off"; // off | x | y | xy
       this.shapeKind = "line";
@@ -991,6 +1027,7 @@
       this.stroke = null;
       this.doneStroke = null;
       this.strokeLayers = null;
+      this.backDrag = null;
       this.shapeDrag = null;
       this.blendDrag = null;
       this.lassoDrag = null;
@@ -1066,6 +1103,7 @@
     // Partial stitches, backstitch and French knots
 
     setLayers(layers) {
+      this.keepBackSelection(layers.back);
       this.layers = layers;
       this.partialAt = new Map();
       for (const kind of PARTIAL_KINDS) {
@@ -1232,6 +1270,285 @@
       this.requestRender();
     }
 
+    // Editing backstitch
+
+    get editingBack() {
+      return this.tool === "back" && this.backMode === "edit";
+    }
+
+    setBackMode(mode) {
+      if (this.line) this.finishLine();
+      this.backMode = mode;
+      this.selectBack(null);
+      this.say(mode === "edit" && !this.layers.back.length ? "There are no backstitches to edit yet." : "");
+    }
+
+    selectBack(line, point = null) {
+      this.backSel = line;
+      this.backPoint = point;
+      this.updateControls();
+      this.updateCursor();
+      this.requestRender();
+    }
+
+    /** Lines are replaced, never changed, so follow the selected one to its replacement
+     * (an edit, an undo, a thread swapped), or let go of it if it's gone. */
+    keepBackSelection(back) {
+      if (!this.backSel || back.includes(this.backSel)) return;
+      const old = this.layers.back;
+      const next = back.length === old.length ? back[old.indexOf(this.backSel)] : null;
+      if (next?.points.length !== this.backSel.points.length) this.backPoint = null;
+      this.backSel = next || null;
+    }
+
+    /** What the Edit mode finds at a place: a point, the handle that bends a segment, or a line. The
+     * selected line comes first, then the nearest. `reach` is in stitches. */
+    backAt(gx, gy, reach) {
+      const nearestPoint = (line) => {
+        let best = null;
+        let from = reach;
+        line.points.forEach(([x, y], k) => {
+          const d = Math.hypot(gx - x, gy - y);
+          if (d < from) [best, from] = [k, d];
+        });
+        return best;
+      };
+      const distance = (line) => {
+        let d = Infinity;
+        for (let k = 1; k < line.points.length; k++) {
+          d = Math.min(d, segmentDistance(gx, gy, ...line.points[k - 1], ...line.points[k]));
+        }
+        return d;
+      };
+      const sel = this.backSel;
+      if (sel) {
+        const k = nearestPoint(sel);
+        if (k !== null) return { kind: "point", line: sel, k };
+        for (const [x, y, after] of this.bendHandles()) {
+          if (Math.hypot(gx - x, gy - y) < reach) return { kind: "bend", line: sel, k: after };
+        }
+        if (distance(sel) < reach) return { kind: "line", line: sel };
+      }
+      let line = null;
+      let from = reach;
+      for (const b of this.layers.back) {
+        const d = distance(b);
+        // Of two as near, the later one: it is drawn on top.
+        if (d <= from) [line, from] = [b, d];
+      }
+      if (!line) return null;
+      const k = nearestPoint(line);
+      return k === null ? { kind: "line", line } : { kind: "point", line, k };
+    }
+
+    /** The middle of each segment of the selected line, where there's room for a handle: [x, y, segment]. */
+    bendHandles() {
+      const out = [];
+      const { points } = this.backSel;
+      for (let k = 1; k < points.length; k++) {
+        const [ax, ay] = points[k - 1];
+        const [bx, by] = points[k];
+        if (Math.hypot(bx - ax, by - ay) * this.cellCss() >= 44) out.push([(ax + bx) / 2, (ay + by) / 2, k]);
+      }
+      return out;
+    }
+
+    /** Where the pointer is, in stitches, not snapped. */
+    pointerAt() {
+      const p = this.pointerFraction;
+      return [p.x + p.fx, p.y + p.fy];
+    }
+
+    backReach(touch) {
+      return (touch ? 20 : 9) / this.cellCss();
+    }
+
+    /** Press on a line: select it, and take hold of the point, segment or line there. */
+    startBackEdit(e) {
+      const [gx, gy] = this.pointerAt();
+      const hit = this.backAt(gx, gy, this.backReach(e?.pointerType === "touch"));
+      if (!hit) {
+        this.selectBack(null);
+        this.say("");
+        return false;
+      }
+      // The first press selects the whole line, so Delete takes the line and not a point of it.
+      const known = hit.line === this.backSel;
+      this.selectBack(hit.line, known && hit.kind === "point" ? hit.k : null);
+      if (!known) this.describeBack();
+      this.backDrag = { ...hit, gx, gy, layers: this.layers };
+      this.beginStroke();
+      this.updateCursor();
+      return true;
+    }
+
+    describeBack() {
+      const n = this.backSel.points.length - 1;
+      const t = this.palette[this.backSel.t];
+      this.say(`Selected a line in DMC ${t.dmc}, ${n} ${n === 1 ? "segment" : "segments"}.`);
+    }
+
+    moveBackEdit() {
+      const d = this.backDrag;
+      const [gx, gy] = this.pointerAt();
+      const { points } = d.line;
+      let dx = snapHalf(gx - d.gx);
+      let dy = snapHalf(gy - d.gy);
+      const put = ([x, y]) => [clamp(snapHalf(x + dx), 0, this.w), clamp(snapHalf(y + dy), 0, this.h)];
+      let moved = points;
+      if (dx || dy) {
+        if (d.kind === "point") moved = withPointAt(points, d.k, put(points[d.k]));
+        else if (d.kind === "bend") {
+          const [a, b] = [points[d.k - 1], points[d.k]];
+          moved = [...points.slice(0, d.k), put([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), ...points.slice(d.k)];
+        } else {
+          // The whole line stops at the edge rather than being squashed against it.
+          const xs = points.map((p) => p[0]);
+          const ys = points.map((p) => p[1]);
+          dx = clamp(dx, -Math.min(...xs), this.w - Math.max(...xs));
+          dy = clamp(dy, -Math.min(...ys), this.h - Math.max(...ys));
+          if (dx || dy) moved = points.map(([x, y]) => [x + dx, y + dy]);
+        }
+      }
+      if (moved.length === points.length && moved.every((p, i) => samePoint(p, points[i]))) {
+        // Back where it started: nothing to undo.
+        if (this.layers !== d.layers) this.setLayers(d.layers);
+        this.backSel = d.line;
+        if (d.kind === "bend") this.backPoint = null;
+        return;
+      }
+      const now = this.backSel.points;
+      if (now.length === moved.length && now.every((p, i) => samePoint(p, moved[i]))) return;
+      this.replaceBack({ ...d.line, points: moved });
+      if (d.kind === "bend") this.backPoint = d.k;
+    }
+
+    commitBackEdit() {
+      this.backDrag = null;
+      this.tidyBack();
+      this.endStroke();
+      this.updateControls();
+      this.updateCursor();
+      this.requestRender();
+    }
+
+    /** A point dropped on the one next to it joins it; a line with no length left goes back as it was. */
+    tidyBack() {
+      const line = this.backSel;
+      if (!line || this.layers === this.strokeLayers) return;
+      const points = line.points.filter((p, i) => !i || !samePoint(p, line.points[i - 1]));
+      if (points.length === line.points.length) return;
+      this.backPoint = null;
+      if (points.length > 1) this.replaceBack({ ...line, points });
+      else this.setLayers(this.strokeLayers);
+    }
+
+    /** Put another line in the selected one's place; null takes it away. */
+    replaceBack(line) {
+      const old = this.backSel;
+      const back = line
+        ? this.layers.back.map((b) => (b === old ? line : b))
+        : this.layers.back.filter((b) => b !== old);
+      this.setLayers(this.withLayers({ back }));
+    }
+
+    /** One change to the selected line, as one undo step. */
+    changeBack(line) {
+      if (!this.backSel || this.backDrag) return;
+      this.beginStroke();
+      this.replaceBack(line);
+      this.tidyBack();
+      this.endStroke();
+      this.updateCursor();
+    }
+
+    deleteBackLine() {
+      if (!this.backSel || this.backDrag) return;
+      this.changeBack(null);
+      this.say("Line deleted.");
+    }
+
+    deleteBackPoint() {
+      if (!this.backSel || this.backPoint === null || this.backDrag) return;
+      const points = withoutPoint(this.backSel.points, this.backPoint);
+      if (points.length < 2) {
+        this.deleteBackLine();
+        return;
+      }
+      this.changeBack({ ...this.backSel, points });
+      this.say("Point deleted.");
+    }
+
+    /** The selected line in the thread being painted with. */
+    recolourBack() {
+      if (!this.backSel || !this.usable(this.colour) || this.backSel.t === this.colour) return;
+      this.changeBack({ ...this.backSel, t: this.colour });
+      this.say(`Line changed to DMC ${this.palette[this.colour].dmc}.`);
+    }
+
+    setBackStrands(n) {
+      const { strands: _, ...line } = this.backSel;
+      this.changeBack(n ? { ...line, strands: n } : line);
+    }
+
+    /** Enter on the pattern: select the line at the cursor, pick up one of its points, or put it down. */
+    backEditKey() {
+      const p = this.hoverPoint;
+      if (this.backSel && this.backPoint !== null) {
+        const points = withPointAt(this.backSel.points, this.backPoint, [p.x, p.y]);
+        if (!samePoint(this.backSel.points[this.backPoint], [p.x, p.y])) {
+          this.changeBack({ ...this.backSel, points });
+          this.say("Point moved.");
+        } else this.say("Point put down.");
+        this.selectBack(this.backSel);
+        return;
+      }
+      const hit = this.backAt(p.x, p.y, 0.4);
+      if (!hit) {
+        this.selectBack(null);
+        this.say("No backstitch here.");
+      } else if (hit.line === this.backSel && hit.kind === "point") {
+        this.selectBack(hit.line, hit.k);
+        this.say("Point picked up. Move and press Enter to put it down, or Delete to remove it.");
+      } else {
+        this.selectBack(hit.line);
+        this.describeBack();
+      }
+    }
+
+    /** The selected line's handles: its points, and smaller ones between them that bend it. */
+    drawBackEdit() {
+      const line = this.backSel;
+      if (!line || !this.editingBack) return;
+      const ctx = this.ctx;
+      const cs = this.cellCss() * this.dpr;
+      const px = (x) => this.ox * this.dpr + x * cs;
+      const py = (y) => this.oy * this.dpr + y * cs;
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      line.points.forEach(([x, y], k) => (k ? ctx.lineTo(px(x), py(y)) : ctx.moveTo(px(x), py(y))));
+      ctx.globalAlpha = 0.35;
+      ctx.strokeStyle = ACCENT;
+      ctx.lineWidth = Math.max(2, cs * 0.14) + 8 * this.dpr;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      const dot = (x, y, r, fill) => {
+        ctx.beginPath();
+        ctx.arc(px(x), py(y), r * this.dpr, 0, Math.PI * 2);
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.strokeStyle = ACCENT;
+        ctx.lineWidth = 2 * this.dpr;
+        ctx.stroke();
+      };
+      if (!this.backDrag) for (const [x, y] of this.bendHandles()) dot(x, y, 3, "#fffaf3");
+      line.points.forEach(([x, y]) => dot(x, y, 5, "#fffaf3"));
+      if (this.backPoint !== null) dot(...line.points[this.backPoint], 6.5, ACCENT);
+      ctx.restore();
+    }
+
     /** Stitch counts for every thread, other stitch types included. */
     countOthers() {
       const counts = new Array(this.palette.length).fill(0);
@@ -1351,7 +1668,7 @@
         ctx.stroke();
       }
       // Where the next backstitch point or knot would go.
-      if (!hexOf && (this.tool === "back" || this.tool === "knot") && this.hoverPoint && !this.gesture) {
+      if (!hexOf && (this.tool === "back" || this.tool === "knot") && !this.editingBack && this.hoverPoint && !this.gesture) {
         ctx.beginPath();
         ctx.arc(px(this.hoverPoint.x), py(this.hoverPoint.y), Math.max(3 * this.dpr, cs * 0.12), 0, Math.PI * 2);
         ctx.strokeStyle = ACCENT;
@@ -1642,6 +1959,7 @@
     // Mirror painting
 
     mirrorApplies(tool = this.tool) {
+      if (tool === "back" && this.backMode === "edit") return false; // one line at a time
       return ["paint", "erase", "shape", "half", "quarter", "three", "back", "knot"].includes(tool);
     }
 
@@ -2065,6 +2383,7 @@
     }
 
     startTool(c, e = null) {
+      if (this.editingBack) return this.startBackEdit(e);
       if (this.tool === "back") {
         this.backstitchClick(this.hoverPoint || { x: c.x, y: c.y });
         return false;
@@ -2140,6 +2459,11 @@
 
     setTool(tool) {
       if (tool !== "back" && this.line) this.finishLine();
+      if (tool !== "back") {
+        if (this.backDrag) this.cancelStroke();
+        this.backSel = null;
+        this.backPoint = null;
+      }
       if (!this.selecting(tool) && this.floating) this.cancelFloating();
       if (!this.selecting(tool)) this.selDrag = null;
       if (tool !== "lasso") this.lassoDrag = null;
@@ -2195,7 +2519,34 @@
       this.viewMoved();
     }
 
+    /** Zoom towards a place over the next few frames, so many small steps run together. */
+    glideZoom(px, py, factor) {
+      const target = clamp((this.glide?.target ?? this.zoom) * factor, MIN_ZOOM, MAX_ZOOM);
+      const running = !!this.glide;
+      this.glide = { target, px, py, at: this.glide?.at ?? performance.now() };
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        this.glide = null;
+        this.zoomAt(px, py, target);
+      } else if (!running) requestAnimationFrame((now) => this.stepGlide(now));
+    }
+
+    stepGlide(now) {
+      const g = this.glide;
+      if (!g) return;
+      const part = 1 - Math.exp(-Math.max(now - g.at, 8) / ZOOM_GLIDE_MS);
+      g.at = now;
+      const left = Math.log(g.target / this.zoom);
+      if (Math.abs(left) < 0.002) {
+        this.glide = null;
+        this.zoomAt(g.px, g.py, g.target);
+        return;
+      }
+      this.zoomAt(g.px, g.py, this.zoom * Math.exp(left * part));
+      requestAnimationFrame((next) => this.stepGlide(next));
+    }
+
     zoomBy(factor) {
+      this.glide = null;
       this.zoomAt(this.cssWidth / 2, this.cssHeight / 2, this.zoom * factor);
     }
 
@@ -2212,6 +2563,7 @@
     }
 
     fit() {
+      this.glide = null;
       const pad = 24;
       const { width, height } = this.clearArea();
       const zx = (width - 2 * pad) / (this.w * BASE_CELL);
@@ -2231,7 +2583,7 @@
     viewMoved() {
       this.viewChanged = true;
       this.scheduleViewSave();
-      this.updateControls();
+      this.showZoom();
       this.requestRender();
     }
 
@@ -2371,6 +2723,7 @@
       this.drawBrush(gx, gy);
       this.drawStamp(gx, gy);
       this.drawSelection(gx, gy);
+      this.drawBackEdit();
       this.drawFloating(gx, gy);
     }
 
@@ -2544,8 +2897,15 @@
         this.wraps = Number(e.target.value);
       });
       on("strands-override", "change", (e) => {
-        this.strandsOverride = Number(e.target.value);
+        if (this.editingBack && this.backSel) this.setBackStrands(Number(e.target.value));
+        else this.strandsOverride = Number(e.target.value);
       });
+      root.querySelectorAll("[data-back-mode]").forEach((b) =>
+        b.addEventListener("click", () => this.setBackMode(b.dataset.backMode)),
+      );
+      on("back-delete-line", "click", () => this.deleteBackLine());
+      on("back-delete-point", "click", () => this.deleteBackPoint());
+      on("back-recolour", "click", () => this.recolourBack());
       root.querySelectorAll("[data-strands]").forEach((el) =>
         el.addEventListener("change", () => this.setStrands(el.dataset.strands, Number(el.value))),
       );
@@ -2660,10 +3020,23 @@
       });
       canvas.addEventListener("wheel", (e) => this.onWheel(e), { passive: false });
       canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-      // Safari's own pinch events; pointer events already handle the zoom.
-      for (const ev of ["gesturestart", "gesturechange"]) {
-        canvas.addEventListener(ev, (e) => e.preventDefault());
-      }
+      // Safari's own pinch events. Fingers on the screen already zoom through pointer events, so
+      // these only count for a trackpad, which has no pointers down.
+      canvas.addEventListener("gesturestart", (e) => {
+        e.preventDefault();
+        this.glide = null;
+        this.trackpadPinch = this.pointers.size ? null : { zoom: this.zoom };
+      });
+      canvas.addEventListener("gesturechange", (e) => {
+        e.preventDefault();
+        if (!this.trackpadPinch) return;
+        const p = this.localPoint(e);
+        this.zoomAt(p.x, p.y, this.trackpadPinch.zoom * e.scale);
+      });
+      canvas.addEventListener("gestureend", (e) => {
+        e.preventDefault();
+        this.trackpadPinch = null;
+      });
 
       document.addEventListener("keydown", (e) => this.onKeyDown(e));
       document.addEventListener("keyup", (e) => this.onKeyUp(e));
@@ -2866,6 +3239,14 @@
       this.requestRender();
     }
 
+    /** On its own, as it runs on every frame of a zoom. */
+    showZoom() {
+      const find = (name) => this.root.querySelector(`[data-control=${name}]`);
+      find("zoom-out").disabled = this.zoom <= MIN_ZOOM + 1e-9;
+      find("zoom-in").disabled = this.zoom >= MAX_ZOOM - 1e-9;
+      find("zoom-level").textContent = `${Math.round(this.zoom * 100)}%`;
+    }
+
     updateControls() {
       const root = this.root;
       this.showToolFaces();
@@ -2888,12 +3269,21 @@
       set("undo", "disabled", !this.undoStack.length);
       set("redo", "disabled", !this.redoStack.length);
       set("save", "disabled", this.saving || this.edits === this.savedEdits);
-      set("zoom-out", "disabled", this.zoom <= MIN_ZOOM + 1e-9);
-      set("zoom-in", "disabled", this.zoom >= MAX_ZOOM - 1e-9);
-      set("zoom-level", "textContent", `${Math.round(this.zoom * 100)}%`);
+      this.showZoom();
       root.querySelectorAll("[data-for]").forEach((el) => {
         el.hidden = !el.dataset.for.split(" ").includes(this.tool);
       });
+      root.querySelectorAll("[data-back-for]").forEach((el) => {
+        el.hidden = this.tool !== "back" || el.dataset.backFor !== this.backMode;
+      });
+      root.querySelectorAll("[data-back-mode]").forEach((b) =>
+        b.setAttribute("aria-pressed", String(b.dataset.backMode === this.backMode)),
+      );
+      set("back-delete-line", "disabled", !this.backSel);
+      set("back-delete-point", "disabled", !this.backSel || this.backPoint === null);
+      set("back-recolour", "disabled", !this.backSel || !this.usable(this.colour) || this.backSel.t === this.colour);
+      const lineStrands = this.editingBack && this.backSel ? this.backSel.strands || 0 : this.strandsOverride;
+      set("strands-override", "value", String(lineStrands));
       root.querySelectorAll("[data-half-dir]").forEach((b) =>
         b.setAttribute("aria-pressed", String(b.dataset.halfDir === this.halfDir)),
       );
@@ -3209,6 +3599,9 @@
       this.lassoDrag = null;
       this.stamp = null;
       this.line = null;
+      this.backSel = null;
+      this.backPoint = null;
+      this.backDrag = null;
       this.updateFinishButton();
       this.selection = null;
       this.selBounds = null;
@@ -3351,6 +3744,10 @@
       else if (this.spaceDown || this.tool === "hand") cursor = "grab";
       else if (this.tool === "picker" || this.tool === "fill" || this.tool === "wand") cursor = "cell";
       else if (this.floating) cursor = "move";
+      else if (this.editingBack) {
+        const over = this.pointerFraction && this.backAt(...this.pointerAt(), this.backReach(false));
+        cursor = this.backDrag ? "grabbing" : !over ? "default" : over.line === this.backSel ? "move" : "pointer";
+      }
       this.canvas.style.cursor = cursor;
     }
 
@@ -3416,6 +3813,7 @@
     }
 
     onPointerDown(e) {
+      this.glide = null;
       this.keyCursor = null;
       this.canvas.focus({ preventScroll: true });
       try {
@@ -3497,6 +3895,8 @@
       if (this.trackPoint(e.clientX, e.clientY)) this.requestRender();
       if (this.selecting() || this.floating) {
         this.selectMove(c, e, this.drawing === e.pointerId);
+      } else if (this.drawing === e.pointerId && this.backDrag) {
+        this.moveBackEdit();
       } else if (this.drawing === e.pointerId && this.shapeDrag) {
         this.moveShape(c, e.shiftKey);
       } else if (this.drawing === e.pointerId && this.blendDrag) {
@@ -3508,6 +3908,7 @@
           this.continueStroke(this.cellAt(s.clientX, s.clientY));
         }
       }
+      if (this.editingBack) this.updateCursor();
       if (!this.hover || this.hover.x !== c.x || this.hover.y !== c.y) {
         this.keyCursor = null;
         this.hover = c;
@@ -3521,6 +3922,7 @@
       if (this.drawing === e.pointerId) {
         this.drawing = null;
         if (this.selecting() || this.floating) this.selectUp(this.cellAt(e.clientX, e.clientY));
+        else if (this.backDrag) this.commitBackEdit();
         else if (this.shapeDrag) this.commitShape();
         else if (this.blendDrag) this.commitBlend();
         else {
@@ -3547,13 +3949,13 @@
       e.preventDefault();
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.cssHeight : 1;
       if (e.ctrlKey || e.metaKey) {
-        // Ctrl + scroll, and trackpad pinch, which browsers report the same way.
-        // A mouse wheel notch is one zoom step; trackpad pinches send many small deltas.
+        // Ctrl + scroll, and a trackpad pinch, which most browsers report the same way.
+        // A mouse wheel notch is one zoom step; a pinch sends many small deltas.
+        if (this.trackpadPinch) return; // Safari's pinch events are already doing it
         const p = this.localPoint(e);
         const delta = e.deltaY * unit;
-        const factor =
-          Math.abs(delta) >= 50 ? ZOOM_STEP ** -Math.sign(delta) : Math.exp(-delta * 0.01);
-        this.zoomAt(p.x, p.y, this.zoom * factor);
+        const factor = Math.abs(delta) >= 50 ? ZOOM_STEP ** -Math.sign(delta) : 2 ** (-delta * 0.02);
+        this.glideZoom(p.x, p.y, factor);
       } else if (e.shiftKey && !e.deltaX) {
         this.panBy(-e.deltaY * unit, 0);
       } else {
@@ -3613,6 +4015,21 @@
         e.preventDefault();
         return;
       }
+      if (this.editingBack && this.backSel) {
+        if (key === "delete" || key === "backspace") {
+          e.preventDefault();
+          if (this.backPoint === null) this.deleteBackLine();
+          else this.deleteBackPoint();
+          return;
+        }
+        if (key === "escape") {
+          e.preventDefault();
+          if (this.backDrag) this.cancelStroke();
+          this.selectBack(this.backPoint === null ? null : this.backSel);
+          this.say("");
+          return;
+        }
+      }
       if (this.selection && this.selecting() && key === "r") {
         e.preventDefault();
         this.rotateFloating(!e.shiftKey);
@@ -3656,7 +4073,9 @@
         n: "hand", o: "stamp", a: "text", l: "lasso", j: "blend",
       };
       const mirrors = ["off", "x", "y", "xy"];
-      if (tools[key]) {
+      if (key === "b" && this.tool === "back") {
+        this.setBackMode(this.backMode === "draw" ? "edit" : "draw");
+      } else if (tools[key]) {
         this.setTool(tools[key]);
         if (tools[key] === "text") this.focusText();
       } else if (key === "m") this.setMirror(mirrors[(mirrors.indexOf(this.mirror) + 1) % mirrors.length]);
@@ -3690,6 +4109,10 @@
       const c = this.keyCursor;
       this.pointerFraction = { x: c.x, y: c.y, fx: 0.25, fy: 0.25 };
       this.hoverPoint = { x: c.x, y: c.y };
+      if (this.editingBack) {
+        this.backEditKey();
+        return true;
+      }
       if (this.tool === "shape" && this.shapeDrag) {
         // The second Enter finishes the shape the first one started.
         this.commitShape();

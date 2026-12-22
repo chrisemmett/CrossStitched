@@ -184,8 +184,16 @@
         <button type="button" class="secondary" data-half-dir="\" aria-pressed="false" title="Top left to bottom right">Half \</button>
       </span>
       <span data-for="quarter three" class="muted">Click in the corner the short leg goes to.</span>
-      <span data-for="back" class="muted"><span class="for-pointer">Click point to point. Click the last point again, double-click or press Enter to finish.</span><span class="for-touch">Tap point to point, then Finish line.</span></span>
-      <button type="button" data-for="back" class="secondary" data-control="finish-line" disabled>Finish line</button>
+      <span data-for="back" class="option-group" role="group" aria-label="Backstitch mode">
+        <button type="button" class="secondary" data-back-mode="draw" aria-pressed="true" title="Draw new lines (B switches)">Draw</button>
+        <button type="button" class="secondary" data-back-mode="edit" aria-pressed="false" title="Change or delete lines (B switches)">Edit</button>
+      </span>
+      <span data-back-for="draw" class="muted"><span class="for-pointer">Click point to point. Click the last point again, double-click or press Enter to finish.</span><span class="for-touch">Tap point to point, then Finish line.</span></span>
+      <button type="button" data-back-for="draw" class="secondary" data-control="finish-line" disabled>Finish line</button>
+      <span data-back-for="edit" class="muted"><span class="for-pointer">Click a line to select it. Drag a point to move it, a small dot to bend the line there, or the line itself to move it all.</span><span class="for-touch">Tap a line to select it. Drag a point to move it, a small dot to bend the line there, or the line itself to move it all.</span></span>
+      <button type="button" data-back-for="edit" class="secondary" data-control="back-delete-line" title="Delete the line (Delete)" disabled>Delete line</button>
+      <button type="button" data-back-for="edit" class="secondary" data-control="back-delete-point" title="Delete the picked point (Delete)" disabled>Delete point</button>
+      <button type="button" data-back-for="edit" class="secondary" data-control="back-recolour" title="Change the line to the thread you're painting with" disabled>Use current thread</button>
       <label data-for="knot" class="bar-label">Wraps
         <select data-control="wraps"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select>
       </label>
@@ -308,6 +316,7 @@
         <li>With Select, drag to select and drag a selection to move it. Lasso selects whatever you draw round.</li>
         <li>Hand moves around with one finger.</li>
         <li>Stamp paints a copy of another part of the pattern: Set source, tap the part to copy, then paint.</li>
+        <li>Backstitch has an Edit mode: tap a line to move, bend, recolour or delete it.</li>
         <li>Erase removes every kind of stitch under it.</li>
         <li>Press and hold a thread for more options.</li>
       </ul>
@@ -320,6 +329,7 @@
         <li>Gradient (J): pick two threads one after the other, then drag across a selection or an area of one colour.</li>
         <li>Paint over (under the tools) keeps Paint, Erase, Shapes and Stamp to empty squares, or to the colour a stroke starts on.</li>
         <li>Alt and click picks up a colour with any other tool.</li>
+        <li>Backstitch (B) draws lines; press B again to edit them. Click a line, then drag its points, or press Delete.</li>
         <li>Erase removes every kind of stitch under it.</li>
         <li>Without a mouse: click or Tab to the pattern, move with the arrow keys (Shift for 10) and press Enter to use the tool.</li>
         <li>Press ? to open this help again.</li>
