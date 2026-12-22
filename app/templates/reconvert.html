@@ -44,7 +44,7 @@
     <div class="notice notice-warn aside-warning" role="alert">
       <p><strong>This replaces every full stitch</strong>, including any you painted, erased or filled by hand. It can't be undone from the editor.</p>
       <p>Kept as they are: the grid size ({{ pattern.width }} × {{ pattern.height }}){% if kept.partial %}, {{ kept.partial }} partial stitch{{ "" if kept.partial == 1 else "es" }}{% endif %}{% if kept.back %}, {{ kept.back }} backstitch line{{ "" if kept.back == 1 else "s" }}{% endif %}{% if kept.knot %}, {{ kept.knot }} French knot{{ "" if kept.knot == 1 else "s" }}{% endif %}, and the symbols of threads that stay.</p>
-      <p>To keep this version too, <a href="/">duplicate it from your patterns</a> first.</p>
+      <p>To keep this version too, duplicate it first: <a href="/patterns/{{ id }}">the pattern's page</a> has a Duplicate button.</p>
     </div>
     <h2>Settings</h2>
     <p class="muted hint">From {{ "the original photo" if has_photo else "the small picture saved with the pattern" }}.</p>
@@ -60,6 +60,10 @@
     </fieldset>
     <label class="choice"><input type="checkbox" name="dither"{% if form.dither %} checked{% endif %}> Blend colours (dithering)</label>
     <p class="muted hint">Smoother shading, but more single stitches.</p>
+    {% if pattern.settings.background %}
+    <label class="choice"><input type="checkbox" name="restore_background"{% if form.restore_background %} checked{% endif %}> Stitch the background too</label>
+    <p class="muted hint">It was removed when this pattern was made; leave this unticked to keep it out.</p>
+    {% endif %}
   </form>
 </div>
 {% endif %}

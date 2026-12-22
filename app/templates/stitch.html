@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block step %}4{% endblock %}
+{% block title %}Stitch {{ pattern.name }} · CrossStitched{% endblock %}
+{% block body_attrs %}{% endblock %}
+{% block head %}<script src="{{ static_url('stitch.js') }}" defer></script>{% endblock %}
+{% block main_attrs %} class="stitch-page"{% endblock %}
+{% block content %}
+{# Stitch mode: the chart to work from. Nothing here changes the design; taps only mark
+   stitches as done. stitch.js loads the pattern from the API and fills in the rest. #}
+<div class="stitch" data-stitch data-pattern-url="/api/patterns/{{ id }}" data-progress-url="/api/patterns/{{ id }}/progress">
+  <header class="stitch-bar">
+    <div class="stitch-title">
+      <a href="/patterns/{{ id }}" class="stitch-back" aria-label="Back to {{ pattern.name }}">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </a>
+      <h1>{{ pattern.name }}</h1>
+    </div>
+    <div class="stitch-progress">
+      <progress max="{{ stats.total or 1 }}" value="{{ stats.done }}" data-progress-bar aria-label="Stitches done"></progress>
+      <p><span data-progress-text>{{ "{:,}".format(stats.done) }} of {{ "{:,}".format(stats.total) }} stitches</span> <span class="muted" data-today></span> <span class="muted stitch-status" data-save-status role="status">Loading…</span></p>
+    </div>
+  </header>
+
+  <div class="stitch-stage">
+    <canvas tabindex="0" aria-label="The chart of {{ pattern.name }}. Arrow keys move the square; Enter marks its stitch as done."></canvas>
+    <p class="stitch-message" data-message role="alert" hidden></p>
+  </div>
+
+  <div class="stitch-tools" role="toolbar" aria-label="Stitch mode">
+    <button type="button" class="secondary" data-action="drag" aria-pressed="false" title="Drag a finger over stitches to mark a run of them">Drag to mark</button>
+    <button type="button" class="secondary" data-action="undo" disabled>Undo</button>
+    <button type="button" class="secondary" data-action="park" aria-pressed="false" title="Then tap the square where you stopped">Set bookmark</button>
+    <button type="button" class="secondary" data-action="goto" hidden>Go to bookmark</button>
+    <button type="button" class="link" data-action="unpark" hidden>Clear bookmark</button>
+    <span class="stitch-tools-gap"></span>
+    <button type="button" class="secondary" data-action="symbols" aria-pressed="true">Symbols</button>
+    <button type="button" class="secondary" data-action="zoom-out" aria-label="Zoom out">−</button>
+    <button type="button" class="secondary" data-action="zoom-in" aria-label="Zoom in">+</button>
+    <button type="button" class="secondary" data-action="fit">Fit</button>
+  </div>
+
+  <aside class="stitch-threads" aria-labelledby="stitch-threads-heading">
+    <div class="stitch-threads-head">
+      <h2 id="stitch-threads-heading">Threads</h2>
+      <button type="button" class="link" data-action="all" hidden>Show all</button>
+    </div>
+    <p class="muted hint">Tap a thread to light up only its stitches.</p>
+    <ul data-thread-list></ul>
+  </aside>
+</div>
+{% endblock %}

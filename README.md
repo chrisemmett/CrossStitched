@@ -6,11 +6,13 @@ Turn any photo into a cross stitch chart that uses only the DMC threads you alre
 
 ## What it does
 
-1. **Load your inventory.** Import a CSV of the DMC threads in your stash. Until you do, every DMC colour counts as available.
-2. **Convert a photo**, or **start from a blank canvas** and draw your own design. Pick a grid size and how many colours you want; a live preview updates as you go. Every stitch is matched to the closest thread you own, judged by how colours look to the eye (CIEDE2000) rather than raw RGB values.
+1. **Load your inventory.** Import a CSV of the DMC threads in your stash, or add and change threads one at a time. Until you do, every DMC colour counts as available.
+2. **Convert a photo**, or **start from a blank canvas** and draw your own design. Pick a grid size and how many colours you want; a live preview updates as you go. Every stitch is matched to the closest thread you own, judged by how colours look to the eye (CIEDE2000) rather than raw RGB values. The background can be left unstitched, and the preview suggests the few threads most worth buying.
 3. **Edit by hand.** Paint, erase and fill; lines, rectangles and ellipses; half, quarter and three-quarter stitches, backstitch and French knots; mirror as you draw; select by area or by colour, then copy, paste, move, flip and rotate; swap, merge or remove a thread everywhere at once; tidy stray stitches; resize the canvas; mark what you've stitched. Everything can be undone, and work saves itself as you go.
-4. **Print and save.**
+4. **Stitch from the screen.** Stitch mode shows the chart on its own: tap each stitch as you finish it, light up one thread at a time and bookmark where you stopped. The pattern's page shows how far along you are, your pace and a likely finish date.
+5. **Print and save.**
    - **PDF chart** to stitch from: a cover, a thread key with stitch counts and skeins needed, a page map, and chart pages with symbols, bold 10 × 10 gridlines, row and column numbers, arrows marking the centre and a two-square overlap between pages. In colour or black and white, on A4 or US Letter.
+   - **A stitched picture**: the pattern drawn as thread on fabric, to see how it will look or to share.
    - **`.stitch.json` file** that reopens the pattern exactly as you left it, on this computer or another.
 
 | Convert a photo | The pattern | A printed chart page |
@@ -19,7 +21,7 @@ Turn any photo into a cross stitch chart that uses only the DMC threads you alre
 
 ## A short guide
 
-**Your threads.** Go to *Inventory* and import a CSV like the one below. Numbers the app doesn't know are listed and skipped. If a colour on screen doesn't match your real thread, open *Settings* and change that shade's colour; every pattern then uses yours. DMC publishes no official colour values, so the built-in ones are close approximations.
+**Your threads.** Go to *Inventory* and import a CSV like the one below. Numbers the app doesn't know are listed and skipped. After that, add a thread by its DMC number, change how many skeins you have, or remove one, right on the page; *Download as CSV* gives the list back. If a colour on screen doesn't match your real thread, open *Settings* and change that shade's colour; every pattern then uses yours. DMC publishes no official colour values, so the built-in ones are close approximations.
 
 **A new pattern from a photo.** Choose *New pattern* and pick a photo. The picture shows the pattern as it will be stitched; switch to *Original* to see the photo, and drag over it to crop (drag the handles to adjust, or *Reset crop*). On the right, set:
 
@@ -27,8 +29,11 @@ Turn any photo into a cross stitch chart that uses only the DMC threads you alre
 - *Colours*: how many threads to use, at most 60 so the chart symbols stay distinct in black and white.
 - *Tidy stray stitches*: removes lone stitches that are slow to stitch and hard to see.
 - *Blend colours*: dithering, for smoother shading at the cost of more single stitches.
+- *Background*: choose *Remove the background*, then click the backdrop in the preview. The area of that colour that touches the spot is left unstitched; click more spots to take more away, and use *How much to remove* if it takes too little or too much.
 
-Then *Create pattern*. The pattern's page has the same *Original* and *Pattern* switch, to compare the two.
+Under the preview, *Worth buying* lists up to three threads you don't own that would bring the pattern closest to the photo, with how much each would help.
+
+Then *Create pattern*. The pattern's page has the same *Original* and *Pattern* switch, to compare the two, and a third view, *Stitched*, which draws the pattern as thread on fabric. *Download as a picture* saves that view; *Fabric colour* changes the cloth behind it; *Duplicate* makes a copy to experiment on.
 
 **A blank canvas.** Choose *Start from a blank canvas*, give the size in stitches and a few starting threads (DMC numbers, such as `310, blanc, 321`). Add more threads in the editor whenever you like.
 
@@ -55,6 +60,15 @@ Then *Create pattern*. The pattern's page has the same *Original* and *Pattern* 
 - *Strands* (on the right): how many strands each kind of stitch uses. The skein estimates follow it.
 - Ctrl+Z undoes and Ctrl+Y redoes. Space and drag (or two fingers) moves around; Ctrl and scroll (or pinch) zooms.
 - Without a mouse: Tab to the pattern, move with the arrow keys (Shift moves 10) and press Enter to use the tool.
+
+**Stitching.** *Start stitching* on a pattern's page (or *Stitch* in the list) opens stitch mode: the chart, and nothing that can change the design.
+
+- Tap a stitch when it is done: it turns pale and its symbol becomes a tick. Tap again to take it back. Part stitches, backstitch lines and French knots are marked the same way.
+- Tap a thread to light up only its stitches. While one is lit, only that thread can be marked, so a slip of the finger can't mark its neighbours.
+- *Drag to mark* marks a run of stitches in one stroke; otherwise dragging moves the chart. Pinch, or Ctrl and scroll, to zoom.
+- *Set bookmark*, then tap a square, to remember where you stopped. *Go to bookmark* brings it back to the middle.
+- Progress saves itself. The pattern's page shows stitches done, your pace over the last fortnight, a likely finish date, the days you stitched and your best day.
+- Without a mouse: Tab to the chart, move with the arrow keys (Shift moves 10) and press Enter to mark.
 
 **Printing.** On a pattern's page, choose the paper, colour or black and white, and the square size, then *Download PDF chart*. The key says how many skeins of each thread to buy, and warns if you hold fewer than a pattern needs. Your name and a copyright line can go on every page: set defaults in *Settings*, or per pattern.
 
@@ -107,6 +121,12 @@ To run it on a server behind HTTPS, see [docs/deploy.md](docs/deploy.md). It has
 ```bash
 uv run pytest                              # run the tests
 uv run ruff check . && uv run ruff format . # lint and format
+```
+
+The tests in `tests/test_browser.py` drive the editor and stitch mode in Chromium. They are skipped if there is no browser to start; to run them, install one once:
+
+```bash
+uv run playwright install chromium
 ```
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for the plan.

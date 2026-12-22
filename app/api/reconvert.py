@@ -20,6 +20,7 @@ from app.core.convert import (
     MAX_COLOURS,
     MIN_COLOURS,
     RGBA,
+    Background,
     ConversionResult,
     ConvertSettings,
     convert,
@@ -35,6 +36,7 @@ class ReconvertForm(BaseModel):
     colours: int = Field(20, ge=MIN_COLOURS, le=MAX_COLOURS)
     tidy: int = Field(0, ge=0, le=2)
     dither: bool = False
+    restore_background: bool = False  # stitch the backdrop that was removed when converting
 
     @classmethod
     def for_pattern(cls, pattern: Pattern) -> "ReconvertForm":
@@ -79,6 +81,22 @@ def has_picture(pattern: Pattern) -> bool:
     return bool((flat != flat[0]).any())
 
 
+def settings_for(pattern: Pattern, form: ReconvertForm) -> ConvertSettings:
+    """The conversion that fills the picture's frame exactly, with the form's choices."""
+    frame = pattern.source.frame or (0, 0, pattern.width, pattern.height)
+    background = None
+    if pattern.settings.background and not form.restore_background:
+        background = Background.from_dict(pattern.settings.background)
+    return ConvertSettings(
+        width=frame[2],
+        colours=form.colours,
+        tidy=form.tidy,
+        dither=form.dither,
+        height=frame[3],
+        background=background,
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class Reconverted:
     pattern: Pattern
@@ -95,13 +113,7 @@ def run(conn: sqlite3.Connection, pattern: Pattern, form: ReconvertForm) -> Reco
     source = source_image(pattern)
     threads, full_range = available_threads(conn)
     frame = pattern.source.frame or (0, 0, pattern.width, pattern.height)
-    settings = ConvertSettings(
-        width=frame[2],
-        colours=form.colours,
-        tidy=form.tidy,
-        dither=form.dither,
-        height=frame[3],
-    )
+    settings = settings_for(pattern, form)
     result = convert(source.image, threads, settings)
     if pattern.source.frame is not None:
         result = place_in_frame(result, frame, pattern.width, pattern.height)

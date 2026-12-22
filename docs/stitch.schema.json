@@ -41,7 +41,21 @@
       "properties": {
         "colours": { "type": "integer", "minimum": 2, "maximum": 60 },
         "tidy": { "enum": [0, 1, 2] },
-        "dither": { "type": "boolean" }
+        "dither": { "type": "boolean" },
+        "background": {
+          "type": "object",
+          "description": "The backdrop left unstitched when converting: where it was clicked, as fractions (0 to 1) of the picture from its top left, and how far a square's colour may be from the clicked one (CIEDE2000).",
+          "required": ["points", "tolerance"],
+          "properties": {
+            "points": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 12,
+              "items": { "type": "array", "prefixItems": [{ "$ref": "#/$defs/fraction" }, { "$ref": "#/$defs/fraction" }], "minItems": 2, "maxItems": 2 }
+            },
+            "tolerance": { "type": "number", "minimum": 1, "maximum": 50 }
+          }
+        }
       }
     },
     "strands": {
@@ -87,7 +101,8 @@
               "y": { "$ref": "#/$defs/cell" },
               "t": { "$ref": "#/$defs/index" },
               "dir": { "$ref": "#/$defs/dir" },
-              "strands": { "$ref": "#/$defs/strands" }
+              "strands": { "$ref": "#/$defs/strands" },
+              "done": { "$ref": "#/$defs/done" }
             }
           }
         },
@@ -101,7 +116,8 @@
               "y": { "$ref": "#/$defs/cell" },
               "t": { "$ref": "#/$defs/index" },
               "corner": { "$ref": "#/$defs/corner" },
-              "strands": { "$ref": "#/$defs/strands" }
+              "strands": { "$ref": "#/$defs/strands" },
+              "done": { "$ref": "#/$defs/done" }
             }
           }
         },
@@ -116,7 +132,8 @@
               "t": { "$ref": "#/$defs/index" },
               "dir": { "$ref": "#/$defs/dir", "description": "The long leg." },
               "corner": { "$ref": "#/$defs/corner", "description": "Where the short leg goes: a corner off the long leg." },
-              "strands": { "$ref": "#/$defs/strands" }
+              "strands": { "$ref": "#/$defs/strands" },
+              "done": { "$ref": "#/$defs/done" }
             }
           }
         },
@@ -128,7 +145,8 @@
             "properties": {
               "t": { "$ref": "#/$defs/index" },
               "points": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/point" } },
-              "strands": { "$ref": "#/$defs/strands" }
+              "strands": { "$ref": "#/$defs/strands" },
+              "done": { "$ref": "#/$defs/done" }
             }
           }
         },
@@ -142,7 +160,8 @@
               "y": { "$ref": "#/$defs/coordinate" },
               "t": { "$ref": "#/$defs/index" },
               "wraps": { "type": "integer", "minimum": 1, "maximum": 3 },
-              "strands": { "$ref": "#/$defs/strands" }
+              "strands": { "$ref": "#/$defs/strands" },
+              "done": { "$ref": "#/$defs/done" }
             }
           }
         }
@@ -174,14 +193,36 @@
     },
     "progress": {
       "type": "object",
-      "description": "What has been stitched so far.",
+      "description": "What has been stitched so far. Other stitches carry their own done flag.",
       "properties": {
-        "full": { "type": "array", "description": "Cells whose full stitch is done, as indices into stitches.full, each once.", "items": { "type": "integer", "minimum": 0 } }
+        "full": { "type": "array", "description": "Cells whose full stitch is done, as indices into stitches.full, each once.", "items": { "type": "integer", "minimum": 0 } },
+        "parked": {
+          "type": "array",
+          "description": "The bookmarked square, [x, y]: where the stitcher left off.",
+          "prefixItems": [{ "$ref": "#/$defs/cell" }, { "$ref": "#/$defs/cell" }],
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "log": {
+          "type": "array",
+          "description": "Stitches finished on each day, oldest first, each day once.",
+          "items": {
+            "type": "object",
+            "required": ["date", "stitches"],
+            "properties": {
+              "date": { "$ref": "#/$defs/date" },
+              "stitches": { "type": "integer", "minimum": 0 }
+            }
+          }
+        }
       }
     }
   },
   "$defs": {
     "timestamp": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$" },
+    "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "fraction": { "type": "number", "minimum": 0, "maximum": 1 },
+    "done": { "type": "boolean", "description": "True once this stitch has been stitched. Full stitches are listed in progress.full instead." },
     "hex": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
     "strands": { "type": "integer", "minimum": 1, "maximum": 6 },
     "index": { "type": "integer", "minimum": 0, "maximum": 59 },

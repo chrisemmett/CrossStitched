@@ -15,6 +15,7 @@ from app.api import charts as charts_api
 from app.api import convert as convert_api
 from app.api import inventory as inv
 from app.api import patterns as patterns_api
+from app.api import progress as progress_api
 from app.api import reconvert as reconvert_api
 from app.core.dmc import reference
 from app.pages import blank as blank_pages
@@ -43,6 +44,7 @@ app.include_router(inv.router)
 app.include_router(convert_api.router)
 app.include_router(patterns_api.router)
 app.include_router(reconvert_api.router)
+app.include_router(progress_api.router)
 app.include_router(charts_api.router)
 app.include_router(blank_api.router)
 app.include_router(inventory_pages.router)

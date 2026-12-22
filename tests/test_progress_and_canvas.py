@@ -39,7 +39,7 @@ def test_progress_and_frame_round_trip(doc: dict[str, Any]) -> None:
     doc["progress"] = {"full": [8, 0, 1], "note": "kept"}
     doc["source"]["frame"] = [-2, 1, 4, 3]
     pattern = read_stitch_json(json.dumps(doc))
-    assert pattern.progress == Progress([8, 0, 1], {"note": "kept"})
+    assert pattern.progress == Progress([8, 0, 1], extra={"note": "kept"})
     assert pattern.source.frame == (-2, 1, 4, 3)
     saved = json.loads(write_stitch_json(pattern, modified=LATER))
     assert saved["progress"] == {"full": [8, 0, 1], "note": "kept"}
@@ -104,10 +104,15 @@ def test_reconvert_keeps_progress_only_where_the_thread_stays(doc: dict[str, Any
 def test_patch_saves_progress(client: TestClient, pattern_id: int) -> None:  # noqa: F811
     doc = current(client, pattern_id)
     stitched = [i for i, v in enumerate(doc["stitches"]["full"]) if v >= 0][:3]
-    r = client.patch(f"/api/patterns/{pattern_id}", json={"done": list(reversed(stitched))})
+    body = {"done": list(reversed(stitched)), "day": "2026-12-21"}
+    r = client.patch(f"/api/patterns/{pattern_id}", json=body)
     assert r.status_code == 200
-    assert current(client, pattern_id)["progress"] == {"full": sorted(stitched)}
-    client.patch(f"/api/patterns/{pattern_id}", json={"done": []})
+    assert current(client, pattern_id)["progress"] == {
+        "full": sorted(stitched),
+        "log": [{"date": "2026-12-21", "stitches": 3}],
+    }
+    # Unmarking them the same day takes them off the log again.
+    client.patch(f"/api/patterns/{pattern_id}", json={"done": [], "day": "2026-12-21"})
     assert "progress" not in current(client, pattern_id)
 
 

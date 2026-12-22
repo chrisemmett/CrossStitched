@@ -32,6 +32,14 @@ def render_grid(
     return colours[index]
 
 
+def render_grid_clear(full: NDArray[np.integer], palette_hex: Sequence[str]) -> NDArray[np.uint8]:
+    """One RGBA pixel per stitch, see-through where there is no stitch."""
+    rgba = np.zeros((*full.shape, 4), dtype=np.uint8)
+    rgba[..., :3] = render_grid(full, palette_hex, "#000000")
+    rgba[..., 3] = np.where(full == NO_STITCH, 0, 255)
+    return rgba
+
+
 @dataclass(frozen=True, slots=True)
 class FinishedSize:
     width_in: float
@@ -71,8 +79,9 @@ def chart_pages(width: int, height: int) -> int:
     return along(width, PAGE_STITCHES_WIDE) * along(height, PAGE_STITCHES_HIGH)
 
 
-def png_data_uri(rgb: NDArray[np.uint8]) -> str:
-    """A lossless PNG data URI: stitch colours must not blur, so never JPEG."""
+def png_data_uri(pixels: NDArray[np.uint8]) -> str:
+    """A lossless PNG data URI, from RGB or RGBA: stitch colours must not blur, so never JPEG."""
     buf = io.BytesIO()
-    Image.fromarray(np.ascontiguousarray(rgb), mode="RGB").save(buf, "PNG", optimize=True)
+    mode = "RGBA" if pixels.shape[-1] == 4 else "RGB"
+    Image.fromarray(np.ascontiguousarray(pixels), mode=mode).save(buf, "PNG", optimize=True)
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")

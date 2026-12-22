@@ -118,6 +118,23 @@ def replace_inventory(conn: sqlite3.Connection, items: Iterable[InventoryItem]) 
         )
 
 
+def set_inventory_item(conn: sqlite3.Connection, item: InventoryItem) -> None:
+    """Add one thread, or change how many skeins of it there are."""
+    with conn:
+        conn.execute(
+            "INSERT INTO inventory (dmc, quantity) VALUES (?, ?) "
+            "ON CONFLICT(dmc) DO UPDATE SET quantity = excluded.quantity",
+            (item.dmc, item.quantity),
+        )
+
+
+def delete_inventory_item(conn: sqlite3.Connection, dmc: str) -> bool:
+    """Take one thread off the list. Returns False if it wasn't there."""
+    with conn:
+        cur = conn.execute("DELETE FROM inventory WHERE dmc = ?", (dmc,))
+    return cur.rowcount > 0
+
+
 # Shade overrides
 
 

@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app import db, store
 from app.api.inventory import shades
 from app.core.colour import hexes_to_lab
+from app.core.progress import log_stitches
 from app.core.reduce import tidy
 from app.export.stitch_json import StitchFileError, read_stitch_json
 
@@ -83,8 +84,9 @@ class PatternEdit(BaseModel):
     any extra fields; new ones take theirs from the shade table (overrides included).
 
     `grid` resizes the canvas and needs `full` (and every stitch list) at the new size.
-    `done` lists the cells whose full stitch is finished. `frame` is where the picture sits
-    after a resize, [x, y, width, height] in stitches; null means it covers the grid.
+    `done` lists the cells whose full stitch is finished; `day` is the stitcher's own date,
+    for the progress log. `frame` is where the picture sits after a resize, [x, y, width,
+    height] in stitches; null means it covers the grid.
     """
 
     name: str | None = Field(None, min_length=1, max_length=200)
@@ -96,6 +98,7 @@ class PatternEdit(BaseModel):
     grid: GridIn | None = None
     done: list[Annotated[int, Field(ge=0)]] | None = None
     frame: tuple[int, int, Annotated[int, Field(ge=1)], Annotated[int, Field(ge=1)]] | None = None
+    day: str | None = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
 
 
 class Saved(BaseModel):
@@ -283,7 +286,13 @@ def edit_pattern(conn: Conn, pattern_id: int, edit: PatternEdit) -> Saved:
                 "A new canvas size needs the stitches with it.",
                 [{"path": "full", "message": "send the stitches at the new size"}],
             )
+        resized = (edit.grid.width, edit.grid.height) != (
+            doc["grid"]["width"],
+            doc["grid"]["height"],
+        )
         doc["grid"] = {**doc["grid"], "width": edit.grid.width, "height": edit.grid.height}
+        if resized and "progress" in doc:
+            doc["progress"].pop("parked", None)  # the bookmark's square has moved
     if "frame" in edit.model_fields_set:
         if edit.frame is None:
             doc["source"].pop("frame", None)
@@ -291,6 +300,7 @@ def edit_pattern(conn: Conn, pattern_id: int, edit: PatternEdit) -> Saved:
             doc["source"]["frame"] = list(edit.frame)
     if edit.done is not None:
         progress = {**doc.get("progress", {}), "full": sorted(edit.done)}
+        log_marks(doc, progress, edit)
         if edit.done or len(progress) > 1:
             doc["progress"] = progress
         else:
@@ -317,6 +327,34 @@ def edit_pattern(conn: Conn, pattern_id: int, edit: PatternEdit) -> Saved:
     except StitchFileError as e:
         raise broken(e, "Those changes would break the pattern, so they were not saved.") from e
     return Saved(modified=store.save(conn, pattern_id, pattern))
+
+
+def log_marks(doc: dict[str, Any], progress: dict[str, Any], edit: PatternEdit) -> None:
+    """Move today's entry in the progress log by what the editor's Stitched tool marked.
+
+    Squares newly marked count; so do squares unmarked that still hold a stitch. A square
+    whose stitch was removed is not un-stitched work. Nothing is logged across a resize,
+    where the squares are numbered afresh.
+    """
+    from app.api.progress import valid_day  # imported here: that module builds on this one
+
+    old = set(doc.get("progress", {}).get("full", []))
+    new = set(edit.done or [])
+    full = edit.full if edit.full is not None else doc["stitches"]["full"]
+    if len(full) != len(doc["stitches"]["full"]):
+        return
+    unmarked = sum(1 for i in old - new if i < len(full) and full[i] >= 0)
+    delta = len(new - old) - unmarked
+    if not delta:
+        return
+    try:
+        log = log_stitches(progress.get("log"), valid_day(edit.day), delta)
+    except (KeyError, TypeError, ValueError):
+        return  # a log this app can't read is left as it is
+    if log:
+        progress["log"] = log
+    else:
+        progress.pop("log", None)
 
 
 @router.post("/tidy")

@@ -69,11 +69,16 @@ Added alongside or after the epics, all merged:
 | [#29](https://github.com/chrisemmett/CrossStitched/pull/29), [#30](https://github.com/chrisemmett/CrossStitched/pull/30) | Related tools share a button; tool options sit beside the pattern |
 | [#31](https://github.com/chrisemmett/CrossStitched/pull/31) | Edit and delete backstitches, smoother trackpad zoom |
 
+Since then: stitch mode with progress for every stitch type, progress statistics, inventory editing in the app, background removal, "worth buying" thread suggestions, the stitched picture, and browser tests for the editor's JavaScript.
+
 ## Known gaps
 
-- Stitching progress covers full stitches only, not part stitches, backstitch or knots.
+- In the editor, the *Stitched* tool still marks full stitches only. Stitch mode marks every stitch type.
+- Background removal follows colour alone: a backdrop the same colour as the subject, and touching it, goes too.
+- The stitched picture draws every full stitch the same way; it doesn't show strand counts or fabric count.
+- The editor's smallest canvas is 5 × 5, so a smaller imported pattern opens but can't be saved from the editor.
 - On the re-convert page, the original photo doesn't line up with the pattern once the canvas has been resized. The converted result is placed correctly.
-- The editor's JavaScript has no automated tests of its own; the Python tests only check the page around it.
+- The browser tests cover the editor's helpers, painting, undo and autosave, and stitch mode. Most editor tools (selection, shapes, backstitch editing, text, gradient) are still untested.
 - The editor changes in [#28](https://github.com/chrisemmett/CrossStitched/pull/28) to [#31](https://github.com/chrisemmett/CrossStitched/pull/31) were checked in Chromium only, not in other browsers or on a real tablet or phone.
 
 ## Decisions

@@ -11,11 +11,14 @@ from app import db
 from app.core.dmc import DmcShade, reference
 from app.core.inventory import (
     DEFAULT_STITCHES_PER_SKEIN,
+    InventoryItem,
     ParseResult,
     apply_overrides,
+    closest_dmc,
     dmc_sort_key,
     normalise_hex,
     parse_inventory_csv,
+    resolve_dmc,
 )
 
 router = APIRouter(prefix="/api")
@@ -46,6 +49,15 @@ class InventoryResponse(BaseModel):
 class ImportResponse(BaseModel):
     threads: list[Thread]
     problems: list[Problem]
+
+
+MAX_SKEINS = 10_000
+
+
+class ThreadUpdate(BaseModel):
+    """How many skeins of a thread there are; null when that isn't known."""
+
+    quantity: float | None = Field(None, ge=0, le=MAX_SKEINS)
 
 
 class Shade(BaseModel):
@@ -105,6 +117,24 @@ def import_inventory(conn: sqlite3.Connection, text: str) -> ParseResult:
     return result
 
 
+def find_shade(raw: str) -> str:
+    """The DMC number someone typed, as the table spells it. Raises ValueError with a hint."""
+    code = resolve_dmc(raw, reference())
+    if code is None:
+        hint = closest_dmc(raw, reference())
+        suggestion = f" Did you mean {hint}?" if hint else ""
+        raise ValueError(f"DMC {raw.strip()} is not a known DMC colour.{suggestion}")
+    return code
+
+
+def set_thread(conn: sqlite3.Connection, raw_code: str, quantity: float | None) -> Thread:
+    """Add a thread to the inventory, or change its quantity. Raises ValueError."""
+    code = find_shade(raw_code)
+    db.set_inventory_item(conn, InventoryItem(code, quantity))
+    shade = shades(conn)[code]
+    return Thread(dmc=code, name=shade.name, hex=shade.hex, quantity=quantity)
+
+
 def get_stitches_per_skein(conn: sqlite3.Connection) -> int:
     value = db.get_setting(conn, STITCHES_PER_SKEIN_KEY)
     return int(value) if value is not None else DEFAULT_STITCHES_PER_SKEIN
@@ -149,6 +179,22 @@ async def put_inventory(file: UploadFile, conn: Conn) -> ImportResponse:
         threads=inventory_threads(conn),
         problems=[Problem(**asdict(p)) for p in result.problems],
     )
+
+
+@router.put("/inventory/{code}")
+def put_thread(code: str, update: ThreadUpdate, conn: Conn) -> Thread:
+    """Add one thread to the inventory, or change how many skeins of it there are."""
+    try:
+        return set_thread(conn, code, update.quantity)
+    except ValueError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from e
+
+
+@router.delete("/inventory/{code}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_thread(code: str, conn: Conn) -> None:
+    """Take one thread out of the inventory."""
+    if not db.delete_inventory_item(conn, resolve_code(code)):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"DMC {code} is not in your inventory.")
 
 
 @router.get("/shades")
