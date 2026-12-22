@@ -1,6 +1,7 @@
 """The editor's page and the pattern API it uses."""
 
 import json
+import re
 
 import pytest
 from fastapi.testclient import TestClient
@@ -367,6 +368,24 @@ def test_patch_refuses_broken_stitches(
 def test_patch_refuses_bad_strands(client: TestClient, pattern_id: int) -> None:
     bad = {"full": 7, "partial": 2, "back": 1, "knot": 2}
     assert client.patch(f"/api/patterns/{pattern_id}", json={"strands": bad}).status_code == 422
+
+
+def test_editor_toolbar_order_and_shared_buttons(client: TestClient, pattern_id: int) -> None:
+    html = client.get(f"/patterns/{pattern_id}/edit").text
+    assert re.findall(r'class="tool" data-tool="(\w+)"', html) == [
+        "hand", "select", "wand", "picker", "paint", "stamp", "erase", "fill",
+        "half", "back", "knot", "text", "shape", "done",
+    ]  # fmt: skip
+    menus = {
+        name: re.findall(r'data-tool="(\w+)"', body)
+        for name, body in re.findall(r'data-tool-menu="(\w+)"(.*?)</div>', html, re.S)
+    }
+    assert menus == {
+        "select": ["select", "lasso"],
+        "fill": ["fill", "blend"],
+        "half": ["half", "quarter", "three"],
+    }
+    assert set(re.findall(r'data-tool-group="(\w+)"', html)) == set(menus)
 
 
 # Quality of life: shapes, wand, mirror, progress, tidy, canvas size, sorting and merging

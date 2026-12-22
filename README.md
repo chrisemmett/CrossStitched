@@ -32,7 +32,7 @@ Then *Create pattern*. The pattern's page has the same *Original* and *Pattern* 
 
 **A blank canvas.** Choose *Start from a blank canvas*, give the size in stitches and a few starting threads (DMC numbers, such as `310, blanc, 321`). Add more threads in the editor whenever you like.
 
-**The editor.** Pick a tool on the left (each has a one-letter shortcut, shown when you hover) and a thread on the right.
+**The editor.** Pick a tool on the left (each has a one-letter shortcut, shown when you hover) and a thread on the right. A small corner mark means more tools share that button: press and hold it (or right-click) to choose between *Select* and *Lasso*, *Fill* and *Gradient*, or *Half*, *Quarter* and *¾ stitch*. The one you choose stays on the button until you close the tab.
 
 - *Half*, *Quarter* and *¾ stitch*: click in the corner of the square where the short leg goes. Choose the half stitch direction above the canvas.
 - *Backstitch*: click from hole to hole; click the last point again, double-click or press Enter to finish the line.
