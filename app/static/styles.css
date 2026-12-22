@@ -968,19 +968,19 @@ fieldset.field {
 
 /* Inventory: add a thread, and a list whose quantities can be changed in place. */
 
-.inline-form {
+.add-thread {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem 0.75rem;
   align-items: center;
 }
 
-.inline-form label {
+.add-thread label {
   font-weight: 600;
   font-size: 0.92rem;
 }
 
-.inline-form input {
+.add-thread input {
   width: 7rem;
 }
 
@@ -1675,6 +1675,36 @@ main > .eyebrow:first-child {
 /* Bits that only make sense while the original is showing. */
 .stage:not([data-view="original"]) [data-show-for="original"] {
   display: none;
+}
+
+/* Picking the background out of the preview. */
+.stage:not(.is-picking) [data-show-for="picking"] {
+  display: none;
+}
+
+.stage.is-picking .frame-preview {
+  cursor: crosshair;
+}
+
+.stage.is-picking .stage-canvas {
+  box-shadow: inset 0 0 0 2px var(--accent-ring), inset 0 1px 4px rgb(58 30 12 / 10%);
+}
+
+.background-field .field-label {
+  display: block;
+  font-weight: 600;
+  font-size: 0.92rem;
+  margin-bottom: 0.35rem;
+}
+
+.background-field button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.background-field [data-bg-amount] {
+  margin-top: 0.6rem;
 }
 
 .view-toggle {

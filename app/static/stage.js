@@ -25,7 +25,85 @@
       stage.dataset.ready = "true";
       setUpToggle(stage);
       if (stage.querySelector("[data-marquee]")) setUpCrop(stage);
+      if (document.querySelector("[data-background]")) setUpBackground(stage);
     }
+  }
+
+  // Removing the background on the new pattern page: press the button, then
+  // click the backdrop in the preview. Each click is kept as a place in the
+  // photo (percent from its top left) in the settings form, and the server
+  // leaves out the squares joined to it that are close to its colour.
+  function setUpBackground(stage) {
+    const field = document.querySelector("[data-background]");
+    const frame = stage.querySelector("[data-frame]");
+    const input = field.querySelector("[data-bg-input]");
+    const pick = field.querySelector("[data-bg-pick]");
+    const clear = field.querySelector("[data-bg-clear]");
+    const amount = field.querySelector("[data-bg-amount]");
+    const form = input.form;
+    const LIMIT = 12; // as the server allows
+    if (!frame || !form) return;
+
+    const points = () => input.value.split(";").filter(Boolean);
+
+    function show() {
+      const n = points().length;
+      clear.hidden = n === 0;
+      amount.hidden = n === 0;
+      pick.textContent = stage.classList.contains("is-picking")
+        ? "Done"
+        : n
+          ? "Remove more"
+          : "Remove the background";
+    }
+
+    function setPicking(on) {
+      stage.classList.toggle("is-picking", on);
+      pick.setAttribute("aria-pressed", String(on));
+      if (on) stage.querySelector('[data-view-button="preview"]')?.click();
+      show();
+    }
+
+    function commit(value) {
+      input.value = value;
+      show();
+      form.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    pick.addEventListener("click", () => setPicking(!stage.classList.contains("is-picking")));
+    clear.addEventListener("click", () => {
+      setPicking(false);
+      commit("");
+    });
+    // Looking at the original means cropping, not picking.
+    for (const button of stage.querySelectorAll("[data-view-button]")) {
+      if (button.dataset.viewButton !== "preview") button.addEventListener("click", () => setPicking(false));
+    }
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && stage.isConnected) setPicking(false);
+    });
+
+    frame.addEventListener("click", (event) => {
+      if (!stage.classList.contains("is-picking")) return;
+      const preview = frame.querySelector(".frame-preview");
+      if (!preview || preview.hidden) return;
+      const inside = preview.getBoundingClientRect();
+      if (
+        event.clientX < inside.left ||
+        event.clientX > inside.right ||
+        event.clientY < inside.top ||
+        event.clientY > inside.bottom
+      ) {
+        return;
+      }
+      const box = frame.getBoundingClientRect();
+      const x = clamp(((event.clientX - box.left) / box.width) * 100, 0, 100);
+      const y = clamp(((event.clientY - box.top) / box.height) * 100, 0, 100);
+      const next = [...points(), `${Math.round(x * 100) / 100},${Math.round(y * 100) / 100}`];
+      commit(next.slice(-LIMIT).join(";"));
+    });
+
+    show();
   }
 
   function setUpToggle(stage) {

@@ -11,6 +11,7 @@
   <div><dt>Finished size</dt><dd>{{ size }} on {{ form.fabric_count }} count</dd></div>
   <div><dt>Colours</dt><dd>{{ result.palette | length }}</dd></div>
   <div><dt>Single stray stitches</dt><dd>{{ "{:,}".format(result.confetti) }}</dd></div>
+  {% if removed is not none %}<div><dt>Background removed</dt><dd>{{ "{:,}".format(removed) }} square{{ "" if removed == 1 else "s" }}</dd></div>{% endif %}
 </dl>
 {% for w in warnings %}<div class="notice notice-warn" role="status">{{ w }}</div>{% endfor %}
 {% if full_range %}<p class="muted">Using the full DMC range, as your inventory is empty.</p>{% endif %}

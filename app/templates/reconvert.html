@@ -60,6 +60,10 @@
     </fieldset>
     <label class="choice"><input type="checkbox" name="dither"{% if form.dither %} checked{% endif %}> Blend colours (dithering)</label>
     <p class="muted hint">Smoother shading, but more single stitches.</p>
+    {% if pattern.settings.background %}
+    <label class="choice"><input type="checkbox" name="restore_background"{% if form.restore_background %} checked{% endif %}> Stitch the background too</label>
+    <p class="muted hint">It was removed when this pattern was made; leave this unticked to keep it out.</p>
+    {% endif %}
   </form>
 </div>
 {% endif %}

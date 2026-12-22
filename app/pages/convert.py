@@ -14,8 +14,7 @@ from starlette.datastructures import UploadFile as StarletteUploadFile
 from app import db
 from app.api import convert as conv
 from app.core.dmc import reference
-from app.core.pattern import DEFAULT_FABRIC_COLOUR
-from app.core.preview import finished_size, png_data_uri, render_grid
+from app.core.preview import finished_size, png_data_uri, render_grid_clear
 from app.templating import Conn, templates
 
 router = APIRouter()
@@ -41,6 +40,8 @@ def _form_context(conn: sqlite3.Connection, **extra: object) -> dict[str, Any]:
             "min_colours": conv.MIN_COLOURS,
             "max_colours": conv.MAX_COLOURS,
             "max_trim": conv.MAX_TRIM,
+            "min_tolerance": conv.MIN_TOLERANCE,
+            "max_tolerance": conv.MAX_TOLERANCE,
         },
     } | extra
 
@@ -144,9 +145,9 @@ async def preview(request: Request, conn: Conn, upload_id: str) -> HTMLResponse:
             "result": r,
             "warnings": result.warnings,
             "full_range": result.full_range,
-            "image": png_data_uri(
-                render_grid(r.grid, [t.hex for t in r.palette], DEFAULT_FABRIC_COLOUR)
-            ),
+            # See-through where there is no stitch, so a removed background shows as clear.
+            "image": png_data_uri(render_grid_clear(r.grid, [t.hex for t in r.palette])),
+            "removed": int(np.count_nonzero(r.grid < 0)) if form.background.strip() else None,
             "size": size.describe(),
             "counts": [int(c) for c in r.counts],
             "total": int(np.sum(r.counts)),

@@ -15,11 +15,16 @@ from pydantic import BaseModel, Field, ValidationError, model_validator
 from app import db, store
 from app.api.inventory import shades
 from app.core.convert import (
+    DEFAULT_TOLERANCE,
+    MAX_BACKGROUND_POINTS,
     MAX_COLOURS,
+    MAX_TOLERANCE,
     MAX_WIDTH,
     MIN_COLOURS,
+    MIN_TOLERANCE,
     MIN_WIDTH,
     RGBA,
+    Background,
     ConversionResult,
     ConvertSettings,
     Crop,
@@ -62,6 +67,42 @@ class ConvertForm(BaseModel):
     trim_top: float = Field(0, ge=0, le=MAX_TRIM)
     trim_bottom: float = Field(0, ge=0, le=MAX_TRIM)
     keep_photo: bool = False
+    # The backdrop to leave unstitched: the places clicked, as "x,y;x,y" in percent of the
+    # whole picture, and how far a colour may be from the clicked one and still go.
+    background: str = Field("", max_length=400)
+    tolerance: int = Field(DEFAULT_TOLERANCE, ge=MIN_TOLERANCE, le=MAX_TOLERANCE)
+
+    @model_validator(mode="after")
+    def _background_is_points(self) -> "ConvertForm":
+        self.background_points()
+        return self
+
+    def background_points(self) -> list[tuple[float, float]]:
+        """The clicked places, in percent of the whole picture. Raises ValueError."""
+        points = []
+        for part in filter(None, (p.strip() for p in self.background.split(";"))):
+            try:
+                x, y = (float(v) for v in part.split(","))
+            except ValueError:
+                raise ValueError("The background places should look like 12.5,40;80,3.") from None
+            if not (0 <= x <= 100 and 0 <= y <= 100):
+                raise ValueError("A background place must lie inside the picture.")
+            points.append((x, y))
+        if len(points) > MAX_BACKGROUND_POINTS:
+            raise ValueError(f"Pick the background in at most {MAX_BACKGROUND_POINTS} places.")
+        return points
+
+    def background_in_crop(self) -> Background | None:
+        """The clicked places as fractions of the cropped picture; those cropped away are
+        dropped. None when the background stays."""
+        wide = 100 - self.trim_left - self.trim_right
+        high = 100 - self.trim_top - self.trim_bottom
+        inside = [
+            ((x - self.trim_left) / wide, (y - self.trim_top) / high)
+            for x, y in self.background_points()
+        ]
+        inside = [(x, y) for x, y in inside if 0 <= x <= 1 and 0 <= y <= 1]
+        return Background(tuple(inside), self.tolerance) if inside else None
 
     @model_validator(mode="after")
     def _crop_keeps_something(self) -> "ConvertForm":
@@ -83,6 +124,7 @@ class ConvertForm(BaseModel):
             tidy=self.tidy,
             dither=self.dither,
             crop=self.crop(image_width, image_height),
+            background=self.background_in_crop(),
         )
 
     def crop(self, image_width: int, image_height: int) -> Crop | None:
@@ -103,6 +145,7 @@ def form_errors(error: ValidationError) -> str:
         "tidy": "Tidy",
         "fabric_count": "Fabric count",
         "name": "Name",
+        "tolerance": "How much background to remove",
     }
     lines = []
     for e in error.errors():
@@ -312,6 +355,8 @@ async def api_convert(
     trim_top: Annotated[float, Form()] = 0,
     trim_bottom: Annotated[float, Form()] = 0,
     keep_photo: Annotated[bool, Form()] = False,
+    background: Annotated[str, Form()] = "",
+    tolerance: Annotated[int, Form()] = DEFAULT_TOLERANCE,
 ) -> ConvertResponse:
     """Image and settings in, a new saved pattern out (as .stitch.json content)."""
     try:
@@ -319,6 +364,7 @@ async def api_convert(
             name=name, width=width, colours=colours, tidy=tidy, dither=dither,
             fabric_count=fabric_count, trim_left=trim_left, trim_right=trim_right,
             trim_top=trim_top, trim_bottom=trim_bottom, keep_photo=keep_photo,
+            background=background, tolerance=tolerance,
         )  # fmt: skip
     except ValidationError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, form_errors(e)) from e

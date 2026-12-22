@@ -175,7 +175,8 @@ def background_mask(small: RGBA, background: Background) -> NDArray[np.bool_]:
         x, y = min(int(fx * w), w - 1), min(int(fy * h), h - 1)
         if not opaque[y, x] or mask[y, x]:
             continue
-        close = opaque & (ciede2000(lab, lab[y, x]) <= background.tolerance)
+        clicked = np.broadcast_to(lab[y, x], lab.shape)
+        close = opaque & (ciede2000(lab, clicked) <= background.tolerance)
         regions = label(close, connectivity=1)
         mask |= regions == regions[y, x]
     return mask

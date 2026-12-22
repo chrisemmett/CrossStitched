@@ -20,6 +20,7 @@ from app.core.convert import (
     MAX_COLOURS,
     MIN_COLOURS,
     RGBA,
+    Background,
     ConversionResult,
     ConvertSettings,
     convert,
@@ -35,6 +36,7 @@ class ReconvertForm(BaseModel):
     colours: int = Field(20, ge=MIN_COLOURS, le=MAX_COLOURS)
     tidy: int = Field(0, ge=0, le=2)
     dither: bool = False
+    restore_background: bool = False  # stitch the backdrop that was removed when converting
 
     @classmethod
     def for_pattern(cls, pattern: Pattern) -> "ReconvertForm":
@@ -95,12 +97,16 @@ def run(conn: sqlite3.Connection, pattern: Pattern, form: ReconvertForm) -> Reco
     source = source_image(pattern)
     threads, full_range = available_threads(conn)
     frame = pattern.source.frame or (0, 0, pattern.width, pattern.height)
+    background = None
+    if pattern.settings.background and not form.restore_background:
+        background = Background.from_dict(pattern.settings.background)
     settings = ConvertSettings(
         width=frame[2],
         colours=form.colours,
         tidy=form.tidy,
         dither=form.dither,
         height=frame[3],
+        background=background,
     )
     result = convert(source.image, threads, settings)
     if pattern.source.frame is not None:
