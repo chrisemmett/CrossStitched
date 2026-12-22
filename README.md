@@ -38,8 +38,14 @@ Then *Create pattern*. The pattern's page has the same *Original* and *Pattern* 
 - *Backstitch*: click from hole to hole; click the last point again, double-click or press Enter to finish the line.
 - *Knot*: click a hole to add a French knot, or click it again to remove it.
 - *Select* (S): drag to select, then copy, cut, delete, flip, rotate (R, or Shift+R the other way) or drag to move. Pasting into another pattern brings its threads along, or swaps in the nearest thread you own.
+- *Lasso* (L): draw round the squares to select, whatever the shape. *Invert*, *Grow* and *Shrink* change any selection, and *Outline* backstitches round its edge in the current thread (wand a colour first to outline just that colour).
 - *Wand* (W): click a colour to select the squares of it that touch, or tick *Same colour everywhere* for all of them. Shift and click adds to the selection.
 - *Fill* (F): with a selection, the fill stays inside it.
+- *Gradient* (J): pick two threads one after the other, then drag across a selection, or an area of one colour, to blend from the first to the second in a tidy, stitchable pattern. *Swap* turns it round.
+- *Stamp* (O): Alt and click where to copy from (or use *Set source*), then paint somewhere else to copy the full and part stitches there. Every stroke keeps the same distance from the source until you set a new one.
+- *Text* (A): type a line, choose one of three sizes and click the pattern to place it in the current thread. It can be nudged, flipped and rotated like a paste before it goes down.
+- *Hand* (N): drag to move around the pattern, handy on a touch screen.
+- *Paint over* (under the tools): keeps Paint, Erase, Shapes and Stamp to empty squares, or to the colour a stroke starts on, so shading can be reworked without going over the lines.
 - *Shapes* (U): line, rectangle or ellipse, outlined at the brush size or filled. Drag from end to end; Shift keeps it straight or square.
 - *Mirror* (M): paints, erases and draws shapes and other stitches in two or four places at once, across the middle of the design.
 - *Stitched* (D): click or drag over full stitches to mark them done. They turn pale, each thread shows how many are left, and the progress is saved with the pattern. Changing a stitch clears its mark.
