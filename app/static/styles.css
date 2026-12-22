@@ -3406,6 +3406,7 @@ body:has(:is(.editor-page, .stitch-page)) :is(.site-header, .editor-page *, .sti
 }
 
 .workbench-bar .journey,
+.workbench-bar .eyebrow,
 .workbench-bar h1,
 .workbench-bar .actions {
   margin: 0;
@@ -3494,6 +3495,16 @@ body:has(:is(.editor-page, .stitch-page)) :is(.site-header, .editor-page *, .sti
 
 .workbench-settings .choice {
   min-height: 30px;
+}
+
+.workbench-settings .aside-warning {
+  margin: 0 0 0.9rem;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.workbench-settings .aside-warning p:last-child {
+  margin-bottom: 0;
 }
 
 .workbench-settings .aside-note {
