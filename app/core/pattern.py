@@ -46,9 +46,14 @@ class Fabric:
 
 @dataclass
 class Settings:
+    """How the pattern was converted. `background`, when set, is the file's own object:
+    {"points": [[x, y], ...], "tolerance": n}, the places clicked to remove the backdrop
+    (as fractions of the picture) and how far a colour may differ from them."""
+
     colours: int = 20
     tidy: int = 0
     dither: bool = False
+    background: dict[str, Any] | None = None
     extra: Extra = field(default_factory=dict)
 
 
@@ -79,6 +84,7 @@ class HalfStitch:
     t: int
     dir: Direction
     strands: int | None = None
+    done: bool | None = None  # stitched already; None when the file doesn't say
     extra: Extra = field(default_factory=dict)
 
 
@@ -89,6 +95,7 @@ class QuarterStitch:
     t: int
     corner: Corner
     strands: int | None = None
+    done: bool | None = None  # stitched already; None when the file doesn't say
     extra: Extra = field(default_factory=dict)
 
 
@@ -100,6 +107,7 @@ class ThreeQuarterStitch:
     dir: Direction
     corner: Corner
     strands: int | None = None
+    done: bool | None = None  # stitched already; None when the file doesn't say
     extra: Extra = field(default_factory=dict)
 
 
@@ -108,6 +116,7 @@ class BackStitch:
     t: int
     points: list[tuple[Number, Number]]
     strands: int | None = None
+    done: bool | None = None  # stitched already; None when the file doesn't say
     extra: Extra = field(default_factory=dict)
 
 
@@ -118,6 +127,7 @@ class Knot:
     t: int
     wraps: int
     strands: int | None = None
+    done: bool | None = None  # stitched already; None when the file doesn't say
     extra: Extra = field(default_factory=dict)
 
 
@@ -142,9 +152,13 @@ class Source:
 
 @dataclass
 class Progress:
-    """What has been stitched: `full` holds the flat indices of finished full stitches."""
+    """What has been stitched. `full` holds the flat indices of finished full stitches; the
+    other stitches carry their own `done` flag. `parked` is the bookmarked square (x, y), and
+    `log` the stitches finished on each day: {"date": "2026-12-22", "stitches": 140}."""
 
     full: list[int] = field(default_factory=list)
+    parked: tuple[int, int] | None = None
+    log: list[dict[str, Any]] | None = None
     extra: Extra = field(default_factory=dict)
 
 
@@ -206,7 +220,12 @@ def pattern_from_conversion(
         ],
         source=Source(thumbnail=thumbnail, image=image),
         fabric=fabric or Fabric(),
-        settings=Settings(colours=settings.colours, tidy=settings.tidy, dither=settings.dither),
+        settings=Settings(
+            colours=settings.colours,
+            tidy=settings.tidy,
+            dither=settings.dither,
+            background=settings.background.as_dict() if settings.background else None,
+        ),
     )
 
 
@@ -279,7 +298,7 @@ def reconvert(
             for i in progress.full
             if new_full[i] != NO_STITCH and old[old_full[i]].dmc == new_palette[new_full[i]].dmc
         ]
-        progress = Progress(same, dict(progress.extra))
+        progress = replace(progress, full=same, extra=dict(progress.extra))
 
     return replace(
         pattern,
@@ -287,7 +306,11 @@ def reconvert(
         full=full,
         palette=new_palette,
         settings=Settings(
-            settings.colours, settings.tidy, settings.dither, dict(pattern.settings.extra)
+            colours=settings.colours,
+            tidy=settings.tidy,
+            dither=settings.dither,
+            background=settings.background.as_dict() if settings.background else None,
+            extra=dict(pattern.settings.extra),
         ),
         half=[moved(s) for s in pattern.half],
         quarter=[moved(s) for s in pattern.quarter],

@@ -9,12 +9,14 @@ import io
 import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 from PIL import Image, ImageOps
+from skimage.measure import label
 
-from app.core.colour import hexes_to_lab, rgb_to_lab
+from app.core.colour import ciede2000, hexes_to_lab, rgb_to_lab
 from app.core.dither import dither
 from app.core.dmc import DmcShade
 from app.core.inventory import dmc_sort_key
@@ -23,6 +25,8 @@ from app.core.reduce import NO_STITCH, TIDY_LEVELS, confetti_score, reduce_colou
 MIN_WIDTH, MAX_WIDTH = 20, 400
 MIN_COLOURS, MAX_COLOURS = 2, 60
 ALPHA_THRESHOLD = 128  # cells less than half opaque become "no stitch"
+MIN_TOLERANCE, MAX_TOLERANCE, DEFAULT_TOLERANCE = 1, 50, 12
+MAX_BACKGROUND_POINTS = 12
 
 RGBA = NDArray[np.uint8]
 
@@ -38,6 +42,35 @@ class Crop:
 
 
 @dataclass(frozen=True, slots=True)
+class Background:
+    """The backdrop to leave unstitched: where it was clicked, as fractions (0 to 1) of the
+    cropped picture, and how far a square's colour may be from the clicked one (CIEDE2000)
+    and still count as backdrop. Each click removes the squares joined to it."""
+
+    points: tuple[tuple[float, float], ...]
+    tolerance: float = DEFAULT_TOLERANCE
+
+    def __post_init__(self) -> None:
+        if not 1 <= len(self.points) <= MAX_BACKGROUND_POINTS:
+            raise ValueError(f"Pick the background in 1 to {MAX_BACKGROUND_POINTS} places.")
+        if any(not (0 <= x <= 1 and 0 <= y <= 1) for x, y in self.points):
+            raise ValueError("A background point must lie inside the picture.")
+        if not MIN_TOLERANCE <= self.tolerance <= MAX_TOLERANCE:
+            raise ValueError(f"Background tolerance must be {MIN_TOLERANCE} to {MAX_TOLERANCE}.")
+
+    def as_dict(self) -> dict[str, Any]:
+        """As `settings.background` in a .stitch.json file."""
+        return {
+            "points": [[round(x, 4), round(y, 4)] for x, y in self.points],
+            "tolerance": self.tolerance,
+        }
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, Any]) -> "Background":
+        return cls(tuple((float(x), float(y)) for x, y in raw["points"]), raw["tolerance"])
+
+
+@dataclass(frozen=True, slots=True)
 class ConvertSettings:
     width: int = 100
     colours: int = 20
@@ -45,6 +78,7 @@ class ConvertSettings:
     dither: bool = False
     crop: Crop | None = None
     height: int | None = None  # set only when re-converting, so the grid keeps its exact size
+    background: Background | None = None
 
     def __post_init__(self) -> None:
         if not MIN_WIDTH <= self.width <= MAX_WIDTH:
@@ -130,6 +164,23 @@ def crop_and_resize(
     return np.asarray(image.resize(size, Image.Resampling.BOX).convert("RGBA"), dtype=np.uint8)
 
 
+def background_mask(small: RGBA, background: Background) -> NDArray[np.bool_]:
+    """Which squares of a grid-sized picture are backdrop: for each point, the squares joined
+    to it (edge to edge) whose colour is within the tolerance of the square clicked."""
+    h, w = small.shape[:2]
+    opaque = small[..., 3] >= ALPHA_THRESHOLD
+    lab = rgb_to_lab(small[..., :3])
+    mask = np.zeros((h, w), dtype=bool)
+    for fx, fy in background.points:
+        x, y = min(int(fx * w), w - 1), min(int(fy * h), h - 1)
+        if not opaque[y, x] or mask[y, x]:
+            continue
+        close = opaque & (ciede2000(lab, lab[y, x]) <= background.tolerance)
+        regions = label(close, connectivity=1)
+        mask |= regions == regions[y, x]
+    return mask
+
+
 def convert(rgba: RGBA, threads: Sequence[DmcShade], settings: ConvertSettings) -> ConversionResult:
     """Turn an RGBA image into a stitch grid using only `threads` (the inventory).
 
@@ -151,6 +202,11 @@ def convert(rgba: RGBA, threads: Sequence[DmcShade], settings: ConvertSettings) 
     small = crop_and_resize(rgba, settings.width, settings.crop, settings.height)
     stitched = small[..., 3] >= ALPHA_THRESHOLD
     h, w = stitched.shape
+    if settings.background is not None and stitched.any():
+        stitched &= ~background_mask(small, settings.background)
+        if not stitched.any():
+            notes.append("Everything counted as background, so there is nothing to stitch.")
+            return ConversionResult(np.full((h, w), NO_STITCH, np.int16), [], [], 0, notes)
     if not stitched.any():
         notes.append("The picture is fully transparent, so there is nothing to stitch.")
         return ConversionResult(np.full((h, w), NO_STITCH, np.int16), [], [], 0, notes)

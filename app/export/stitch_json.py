@@ -338,6 +338,19 @@ def _semantic_issues(doc: dict[str, Any]) -> list[Issue]:
     for k, message in bad_done[:MAX_REPORTED_CELLS]:
         add(Issue(f"progress.full[{k}]", message))
     _add_more(issues, "progress.full", len(bad_done))
+    parked = doc.get("progress", {}).get("parked")
+    if parked is not None and (parked[0] >= w or parked[1] >= h):
+        add(
+            Issue(
+                "progress.parked",
+                f"square ({parked[0]}, {parked[1]}) is outside the {w} × {h} grid",
+            )
+        )
+    seen_days: set[str] = set()
+    for k, entry in enumerate(doc.get("progress", {}).get("log", [])):
+        if entry["date"] in seen_days:
+            add(Issue(f"progress.log[{k}].date", f"{entry['date']} is already in the log"))
+        seen_days.add(entry["date"])
 
     # Pictures: readable and not too big.
     for key, limit in (("thumbnail", THUMBNAIL_MAX), ("image", IMAGE_MAX)):
@@ -462,8 +475,14 @@ def _from_dict(doc: dict[str, Any]) -> Pattern:
     frame = source_known.get("frame")
     progress = None
     if "progress" in known:
-        fields, progress_extra = _split(known["progress"], ("full",))
-        progress = Progress(list(fields.get("full", [])), progress_extra)
+        fields, progress_extra = _split(known["progress"], ("full", "parked", "log"))
+        parked = fields.get("parked")
+        progress = Progress(
+            full=list(fields.get("full", [])),
+            parked=(parked[0], parked[1]) if parked is not None else None,
+            log=fields.get("log"),
+            extra=progress_extra,
+        )
 
     return Pattern(
         name=known["name"],
@@ -478,14 +497,15 @@ def _from_dict(doc: dict[str, Any]) -> Pattern:
             extra=source_extra,
         ),
         fabric=_build(Fabric, known["fabric"], ("count", "colour")),
-        settings=_build(Settings, known["settings"], ("colours", "tidy", "dither")),
+        settings=_build(Settings, known["settings"], ("colours", "tidy", "dither", "background")),
         strands=_build(Strands, known["strands"], ("full", "partial", "back", "knot")),
-        half=[_build(HalfStitch, s, ("x", "y", "t", "dir", "strands")) for s in st["half"]],
+        half=[_build(HalfStitch, s, ("x", "y", "t", "dir", "strands", "done")) for s in st["half"]],
         quarter=[
-            _build(QuarterStitch, s, ("x", "y", "t", "corner", "strands")) for s in st["quarter"]
+            _build(QuarterStitch, s, ("x", "y", "t", "corner", "strands", "done"))
+            for s in st["quarter"]
         ],
         three_quarter=[
-            _build(ThreeQuarterStitch, s, ("x", "y", "t", "dir", "corner", "strands"))
+            _build(ThreeQuarterStitch, s, ("x", "y", "t", "dir", "corner", "strands", "done"))
             for s in st["threeQuarter"]
         ],
         back=[
@@ -493,11 +513,12 @@ def _from_dict(doc: dict[str, Any]) -> Pattern:
                 t=s["t"],
                 points=[tuple(p) for p in s["points"]],
                 strands=s.get("strands"),
-                extra=_split(s, ("t", "points", "strands"))[1],
+                done=s.get("done"),
+                extra=_split(s, ("t", "points", "strands", "done"))[1],
             )
             for s in st["back"]
         ],
-        knot=[_build(Knot, s, ("x", "y", "t", "wraps", "strands")) for s in st["knot"]],
+        knot=[_build(Knot, s, ("x", "y", "t", "wraps", "strands", "done")) for s in st["knot"]],
         meta=_build(Meta, known["meta"], ("author", "notes", "copyright"))
         if "meta" in known
         else None,
@@ -526,7 +547,13 @@ def _fields(obj: Any, names: Sequence[str]) -> dict[str, Any]:
 
 def _back(s: BackStitch) -> dict[str, Any]:
     return _obj(
-        [("t", s.t), ("points", [list(pt) for pt in s.points]), ("strands", s.strands)], s.extra
+        [
+            ("t", s.t),
+            ("points", [list(pt) for pt in s.points]),
+            ("strands", s.strands),
+            ("done", s.done),
+        ],
+        s.extra,
     )
 
 
@@ -536,14 +563,14 @@ def pattern_to_dict(pattern: Pattern, *, modified: str | None = None) -> dict[st
     stitches = _obj(
         [
             ("full", p.full.ravel().tolist()),
-            ("half", [_fields(s, (*cell, "dir", "strands")) for s in p.half]),
-            ("quarter", [_fields(s, (*cell, "corner", "strands")) for s in p.quarter]),
+            ("half", [_fields(s, (*cell, "dir", "strands", "done")) for s in p.half]),
+            ("quarter", [_fields(s, (*cell, "corner", "strands", "done")) for s in p.quarter]),
             (
                 "threeQuarter",
-                [_fields(s, (*cell, "dir", "corner", "strands")) for s in p.three_quarter],
+                [_fields(s, (*cell, "dir", "corner", "strands", "done")) for s in p.three_quarter],
             ),
             ("back", [_back(s) for s in p.back]),
-            ("knot", [_fields(s, (*cell, "wraps", "strands")) for s in p.knot]),
+            ("knot", [_fields(s, (*cell, "wraps", "strands", "done")) for s in p.knot]),
         ],
         p.stitches_extra,
     )
@@ -563,7 +590,7 @@ def pattern_to_dict(pattern: Pattern, *, modified: str | None = None) -> dict[st
             ("meta", _fields(p.meta, ("author", "notes", "copyright")) if p.meta else None),
             ("grid", _obj([("width", p.width), ("height", p.height)], p.grid_extra)),
             ("fabric", _fields(p.fabric, ("count", "colour"))),
-            ("settings", _fields(p.settings, ("colours", "tidy", "dither"))),
+            ("settings", _fields(p.settings, ("colours", "tidy", "dither", "background"))),
             ("strands", _fields(p.strands, ("full", "partial", "back", "knot"))),
             ("palette", [_fields(t, ("dmc", "name", "hex", "symbol")) for t in p.palette]),
             ("stitches", stitches),
@@ -581,7 +608,16 @@ def pattern_to_dict(pattern: Pattern, *, modified: str | None = None) -> dict[st
             ),
             (
                 "progress",
-                _obj([("full", list(p.progress.full))], p.progress.extra) if p.progress else None,
+                _obj(
+                    [
+                        ("full", list(p.progress.full)),
+                        ("parked", list(p.progress.parked) if p.progress.parked else None),
+                        ("log", p.progress.log),
+                    ],
+                    p.progress.extra,
+                )
+                if p.progress
+                else None,
             ),
         ],
         {k: v for k, v in p.extra.items() if not k.startswith("$")},
