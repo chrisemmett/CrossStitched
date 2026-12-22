@@ -18,22 +18,31 @@ Index = Annotated[int, Field(ge=0)]
 Day = Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
 
 
-class ProgressIn(BaseModel):
-    """Everything stitched so far. `full` lists cells; the other lists hold positions in the
-    pattern's own stitch lists. `base` is the `modified` time of the pattern the page loaded:
-    if the pattern has changed since, nothing is saved, as the positions may have moved.
-    `day` is the stitcher's own date, so the log follows their clock rather than the server's.
-    """
+class Marks(BaseModel):
+    """Stitches, by where they are: `full` lists cells; the other lists hold positions in the
+    pattern's own stitch lists."""
 
     model_config = ConfigDict(populate_by_name=True)
 
-    base: str | None = None
     full: list[Index] = []
     half: list[Index] = []
     quarter: list[Index] = []
     three_quarter: list[Index] = Field([], alias="threeQuarter")
     back: list[Index] = []
     knot: list[Index] = []
+
+
+class ProgressIn(BaseModel):
+    """What has changed since the last save: stitches newly done (`mark`) and stitches no
+    longer done (`unmark`). `parked` moves the bookmark, or clears it when null; leave it out
+    to keep it. `base` is the `modified` time of the pattern the page loaded: if the pattern
+    has changed since, nothing is saved, as the positions may have moved. `day` is the
+    stitcher's own date, so the log follows their clock rather than the server's.
+    """
+
+    base: str | None = None
+    mark: Marks = Marks()
+    unmark: Marks = Marks()
     parked: tuple[Index, Index] | None = None
     day: Day | None = None
 
@@ -42,6 +51,7 @@ class ProgressOut(BaseModel):
     modified: str
     done: int
     total: int
+    today: int  # stitches logged for `day` so far
 
 
 def today() -> date:
@@ -58,35 +68,44 @@ def valid_day(day: str | None) -> str:
     return today().isoformat()
 
 
-def _marked(stitches: list[Any], done: list[int], name: str) -> list[Any]:
-    chosen = set(done)
-    if chosen and max(chosen) >= len(stitches):
+def _marked(stitches: list[Any], mark: list[int], unmark: list[int], name: str) -> list[Any]:
+    on, off = set(mark), set(unmark)
+    past = [i for i in on | off if i >= len(stitches)]
+    if past:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
-            f"There is no {name} number {max(chosen)} in this pattern.",
+            f"There is no {name} number {max(past)} in this pattern.",
         )
+    if not (on or off):
+        return stitches
     return [
-        replace(s, done=True if i in chosen else (None if s.done else s.done))
+        replace(s, done=True) if i in on else replace(s, done=None) if i in off else s
         for i, s in enumerate(stitches)
     ]
 
 
 def apply_progress(pattern: Pattern, body: ProgressIn) -> Pattern:
-    """The pattern with its progress replaced, and today's log moved by the difference."""
+    """The pattern with the marks applied, and the day's log moved by the difference."""
     cells = pattern.full.ravel()
-    full = sorted({i for i in body.full if i < len(cells) and cells[i] >= 0})
-    parked = body.parked
-    if parked is not None and (parked[0] >= pattern.width or parked[1] >= pattern.height):
-        parked = None
     old = pattern.progress or Progress()
+    full = (set(old.full) | set(body.mark.full)) - set(body.unmark.full)
+    full = {i for i in full if i < len(cells) and cells[i] >= 0}
+    parked = old.parked
+    if "parked" in body.model_fields_set:
+        parked = body.parked
+        if parked is not None and (parked[0] >= pattern.width or parked[1] >= pattern.height):
+            parked = None
+    m, u = body.mark, body.unmark
     new = replace(
         pattern,
-        half=_marked(pattern.half, body.half, "half stitch"),
-        quarter=_marked(pattern.quarter, body.quarter, "quarter stitch"),
-        three_quarter=_marked(pattern.three_quarter, body.three_quarter, "three-quarter stitch"),
-        back=_marked(pattern.back, body.back, "backstitch line"),
-        knot=_marked(pattern.knot, body.knot, "French knot"),
-        progress=replace(old, full=full, parked=parked),
+        half=_marked(pattern.half, m.half, u.half, "half stitch"),
+        quarter=_marked(pattern.quarter, m.quarter, u.quarter, "quarter stitch"),
+        three_quarter=_marked(
+            pattern.three_quarter, m.three_quarter, u.three_quarter, "three-quarter stitch"
+        ),
+        back=_marked(pattern.back, m.back, u.back, "backstitch line"),
+        knot=_marked(pattern.knot, m.knot, u.knot, "French knot"),
+        progress=replace(old, full=sorted(full), parked=parked),
     )
     delta = tally(new).done - tally(pattern).done
     progress = new.progress
@@ -97,6 +116,11 @@ def apply_progress(pattern: Pattern, body: ProgressIn) -> Pattern:
     if not (progress.full or progress.parked or progress.log or progress.extra):
         return replace(new, progress=None)
     return replace(new, progress=progress)
+
+
+def logged_on(pattern: Pattern, day: str) -> int:
+    log = (pattern.progress.log if pattern.progress else None) or []
+    return next((int(e["stitches"]) for e in log if e["date"] == day), 0)
 
 
 def pattern_stats(pattern: Pattern) -> Stats:
@@ -122,5 +146,8 @@ def put_progress(conn: Conn, pattern_id: int, body: ProgressIn) -> ProgressOut:
     new = apply_progress(pattern, body)
     counts = tally(new)
     return ProgressOut(
-        modified=store.save(conn, pattern_id, new), done=counts.done, total=counts.total
+        modified=store.save(conn, pattern_id, new),
+        done=counts.done,
+        total=counts.total,
+        today=logged_on(new, valid_day(body.day)),
     )

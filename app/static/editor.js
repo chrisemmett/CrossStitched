@@ -5141,6 +5141,10 @@
         body.strands = { ...this.strands };
         body.grid = { width: this.w, height: this.h };
         body.done = this.doneList();
+        // The stitcher's own date, so the progress log follows their clock, not the server's.
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, "0");
+        body.day = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
         body.frame = this.savedFrame();
       }
       try {

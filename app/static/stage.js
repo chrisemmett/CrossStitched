@@ -112,6 +112,11 @@
       button.addEventListener("click", () => {
         stage.dataset.view = button.dataset.viewButton;
         for (const b of buttons) b.setAttribute("aria-pressed", String(b === button));
+        // A picture that takes a moment to draw is only fetched once it is asked for.
+        for (const img of stage.querySelectorAll(`img[data-src][data-for-view="${stage.dataset.view}"]`)) {
+          img.src = img.dataset.src;
+          img.removeAttribute("data-src");
+        }
       });
     }
   }

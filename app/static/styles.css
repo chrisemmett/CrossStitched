@@ -343,7 +343,7 @@ pre {
   box-shadow: var(--glass-shine), var(--shadow);
 }
 
-body:has(main.editor-page) .site-header {
+body:has(main:is(.editor-page, .stitch-page)) .site-header {
   max-width: none;
   margin-inline: 1rem;
 }
@@ -1828,9 +1828,18 @@ main > .eyebrow:first-child {
 .stage:not([data-view="preview"]) .frame-preview,
 .stage:not([data-view="preview"]) .frame-clear,
 .stage:not([data-view="original"]) .frame-original,
-.stage:not([data-view="now"]) .frame-now {
+.stage:not([data-view="now"]) .frame-now,
+.stage:not([data-view="realistic"]) .frame-realistic {
   opacity: 0;
   pointer-events: none;
+}
+
+.frame-realistic {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  box-shadow: 0 6px 24px rgb(58 30 12 / 26%);
 }
 
 .frame-now {
@@ -2008,6 +2017,78 @@ main > .eyebrow:first-child {
 
 .credits summary {
   margin-top: 0.25rem;
+}
+
+.credits input[type="color"] {
+  width: 4rem;
+}
+
+/* Progress on the pattern page: how far along, how fast, and the way into stitch mode. */
+
+.progress-card {
+  margin: 1.25rem 0;
+  padding: 1rem 1.1rem;
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius);
+  box-shadow: var(--glass-shine), var(--shadow-sm);
+}
+
+.progress-card .progress-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.studio-main .progress-card h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.progress-card progress,
+.stitch-progress progress {
+  display: block;
+  width: 100%;
+  height: 0.7rem;
+  margin: 0.8rem 0 0.4rem;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgb(104 64 34 / 12%);
+  accent-color: var(--accent);
+}
+
+.progress-card progress::-webkit-progress-bar,
+.stitch-progress progress::-webkit-progress-bar {
+  background: rgb(104 64 34 / 12%);
+}
+
+.progress-card progress::-webkit-progress-value,
+.stitch-progress progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+.progress-card progress::-moz-progress-bar,
+.stitch-progress progress::-moz-progress-bar {
+  background: var(--accent);
+  border-radius: 999px;
+}
+
+.progress-card .progress-line {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-card .facts {
+  margin: 0.9rem 0 0;
+}
+
+.progress-card .facts > div {
+  box-shadow: none;
+  background: rgb(255 255 255 / 45%);
 }
 
 /* Blank canvas */
@@ -3252,7 +3333,7 @@ input[type="search"]::-webkit-search-cancel-button {
    every frosted panel's blur each frame: painting a 400 x 300 grid ran at
    27 fps in Chromium with blur and 60 fps without. Over this soft backdrop the
    blur barely shows, so the editor uses slightly more opaque plain glass. */
-body:has(.editor-page) {
+body:has(:is(.editor-page, .stitch-page)) {
   /* The editor fills the window exactly: the body's usual full-height minimum,
      pushed down by the header's margin, would add a stray scrollbar. */
   min-height: 0;
@@ -3260,8 +3341,299 @@ body:has(.editor-page) {
   --glass-tint: rgb(255 249 241 / 64%);
 }
 
-body:has(.editor-page) :is(.site-header, .editor-page *) {
+body:has(:is(.editor-page, .stitch-page)) :is(.site-header, .editor-page *, .stitch-page *) {
   backdrop-filter: none;
+}
+
+/* Stitch mode: the chart fills the window, the threads sit beside it (below it on a phone). */
+
+main.stitch-page {
+  max-width: none;
+  padding: 0.85rem 1rem 0.85rem;
+  height: calc(100dvh - var(--header-h) - var(--header-gap));
+}
+
+.stitch {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 17rem;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "bar bar"
+    "stage threads"
+    "tools threads";
+  gap: 0.75rem;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.stitch-bar {
+  grid-area: bar;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+}
+
+.stitch-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.stitch-title h1 {
+  margin: 0;
+  font-size: 1.3rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stitch-back {
+  display: inline-grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+  border-radius: 999px;
+  color: var(--ink-2);
+  background: var(--glass-strong);
+  border: 1px solid var(--line);
+}
+
+.stitch-progress {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.stitch-progress progress {
+  margin: 0 0 0.3rem;
+  height: 0.55rem;
+}
+
+.stitch-progress p {
+  margin: 0;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.stitch-status {
+  float: right;
+}
+
+.stitch-stage {
+  grid-area: stage;
+  position: relative;
+  min-height: 0;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  background: #e8dccb;
+}
+
+.stitch-stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: pointer;
+  outline-offset: -3px;
+}
+
+.stitch.is-placing canvas,
+.stitch.is-drag-marking canvas {
+  cursor: crosshair;
+}
+
+.stitch-message {
+  position: absolute;
+  left: 50%;
+  bottom: 0.75rem;
+  transform: translateX(-50%);
+  margin: 0;
+  max-width: calc(100% - 1.5rem);
+  padding: 0.5rem 0.9rem;
+  border-radius: 999px;
+  background: var(--espresso);
+  color: #fff;
+  font-size: 0.9rem;
+}
+
+.stitch-tools {
+  grid-area: tools;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  user-select: none;
+}
+
+.stitch-tools-gap {
+  flex: 1;
+}
+
+.stitch-tools button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.stitch-threads {
+  grid-area: threads;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0.85rem;
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.stitch-threads-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.stitch-threads h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.stitch-threads .hint {
+  margin: 0.2rem 0 0.6rem;
+  font-size: 0.85rem;
+}
+
+.stitch-threads ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  min-height: 0;
+  display: grid;
+  gap: 0.25rem;
+  align-content: start;
+}
+
+.stitch-threads li button {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: var(--control-h);
+  padding: 0.25rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  box-shadow: none;
+}
+
+.stitch-threads li button:hover {
+  background: var(--accent-soft);
+}
+
+.stitch-threads li button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.stitch-threads li button.is-done {
+  color: var(--muted);
+}
+
+.stitch-swatch {
+  display: inline-grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 6px;
+  border: 1px solid rgb(0 0 0 / 25%);
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.stitch-threads .dmc {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stitch-threads .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.stitch-threads .left {
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 820px) {
+  main.stitch-page {
+    padding: 0.5rem 0.5rem 0.5rem;
+  }
+
+  .stitch {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: "bar" "stage" "tools" "threads";
+    gap: 0.5rem;
+  }
+
+  .stitch-threads {
+    padding: 0.4rem;
+  }
+
+  .stitch-threads-head,
+  .stitch-threads .hint {
+    display: none;
+  }
+
+  /* One row of threads to swipe through. */
+  .stitch-threads ul {
+    display: flex;
+    overflow: auto hidden;
+  }
+
+  .stitch-threads li button {
+    grid-template-columns: auto auto auto;
+    white-space: nowrap;
+  }
+
+  .stitch-threads .name {
+    display: none;
+  }
+
+  .stitch-status {
+    float: none;
+  }
+
+  /* Pinching zooms on a touch screen, so the tools keep to one or two short rows. */
+  .stitch-tools {
+    gap: 0.35rem;
+  }
+
+  .stitch-tools button {
+    min-height: 2.4rem;
+    padding: 0 0.7rem;
+    font-size: 0.85rem;
+  }
+
+  .stitch-tools-gap,
+  .stitch-tools [data-action="zoom-in"],
+  .stitch-tools [data-action="zoom-out"] {
+    display: none;
+  }
 }
 
 /* Without blur support, glass falls back to a near-solid warm surface. */
@@ -3498,7 +3870,7 @@ body:has(.editor-page) :is(.site-header, .editor-page *) {
 /* Tablets and short windows: the site header goes, and the bar's back arrow
    leads out of the editor. */
 @media (width < 62rem), (height < 52rem) {
-  body:has(main.editor-page) .site-header {
+  body:has(main:is(.editor-page, .stitch-page)) .site-header {
     display: none;
   }
 

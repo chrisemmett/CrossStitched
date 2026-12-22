@@ -5,13 +5,24 @@
 {% block content %}
 <span class="eyebrow">Pattern</span>
 <h1>{{ pattern.name }}</h1>
-<p class="actions page-head"><a class="button accent" href="/patterns/{{ id }}/edit" hx-boost="false">Edit pattern</a> <a class="button secondary" href="/patterns/{{ id }}/download" hx-boost="false" download>Download .stitch.json</a>{% if pattern.source.image %} <a href="/patterns/{{ id }}/download?photo=false" hx-boost="false" download>Download without the photo</a>{% endif %}</p>
+{% if is_copy %}<p class="notice notice-ok" role="status">This is the copy. Change it as you like: the original is untouched.</p>{% endif %}
+<div class="actions page-head">
+  <a class="button accent" href="/patterns/{{ id }}/edit" hx-boost="false">Edit pattern</a>
+  <a class="button secondary" href="/patterns/{{ id }}/stitch" hx-boost="false">{{ "Carry on stitching" if stats.done else "Start stitching" }}</a>
+  <a class="button secondary" href="/patterns/{{ id }}/download" hx-boost="false" download>Download .stitch.json</a>
+  {% if pattern.source.image %}<a href="/patterns/{{ id }}/download?photo=false" hx-boost="false" download>Download without the photo</a>{% endif %}
+  <a href="/patterns/{{ id }}/stitched.png?download=true" hx-boost="false" download>Download as a picture</a>
+  <form action="/patterns/{{ id }}/duplicate" method="post"><input type="hidden" name="then" value="view"><button type="submit" class="link">Duplicate</button></form>
+</div>
 <div class="studio">
   <div class="studio-main">
     <figure class="stage" data-stage data-view="preview" aria-labelledby="stage-heading">
       <div class="stage-bar">
         <h2 id="stage-heading" class="visually-hidden">Picture</h2>
-        {% if has_picture %}{{ view_toggle("Pattern") }}{% else %}<span class="stage-note">The pattern</span>{% endif %}
+        {% if has_picture %}{{ view_toggle("Pattern", realistic="Stitched") }}{% else %}<div class="view-toggle" role="group" aria-label="Show">
+          <button type="button" data-view-button="preview" aria-pressed="true">Pattern</button>
+          <button type="button" data-view-button="realistic" aria-pressed="false">Stitched</button>
+        </div>{% endif %}
         <span class="stage-note">{{ pattern.width }} × {{ pattern.height }} stitches</span>
       </div>
       <div class="stage-canvas">
@@ -19,6 +30,8 @@
           {# The thumbnail is the photo as cropped, so it lines up with the pattern. #}
           {% if has_picture %}<img class="frame-original" src="/patterns/{{ id }}/thumbnail?v={{ pattern.modified | urlencode }}" alt="The picture this pattern was made from" draggable="false">{% endif %}
           <img class="frame-preview stitch-image" src="{{ image }}" alt="{{ pattern.name }}, {{ pattern.width }} by {{ pattern.height }} stitches">
+          {# Drawn as thread on fabric; fetched the first time it is asked for. #}
+          <img class="frame-realistic" data-for-view="realistic" data-src="/patterns/{{ id }}/stitched.png?v={{ pattern.modified | urlencode }}" alt="{{ pattern.name }} as it will look stitched">
         </div>
       </div>
     </figure>
@@ -29,6 +42,25 @@
         {% for row in shortfalls %}<li>DMC {{ row.thread.dmc }} {{ row.thread.name }}: needs about {{ row.skeins }}, you have {{ row.owned | skeins }}</li>{% endfor %}
       </ul>
     </div>
+    {% endif %}
+    {% if stats.total %}
+    <section class="progress-card" aria-labelledby="progress-heading">
+      <div class="progress-head">
+        <h2 id="progress-heading">Progress</h2>
+      </div>
+      <progress max="{{ stats.total }}" value="{{ stats.done }}" aria-labelledby="progress-heading"></progress>
+      <p class="progress-line">{% if stats.finished %}<strong>Finished:</strong> all {{ "{:,}".format(stats.total) }} stitches done.{% else %}<strong>{{ "{:,}".format(stats.done) }}</strong> of {{ "{:,}".format(stats.total) }} stitches done ({{ "%.1f" | format(stats.percent) }}%).{% endif %}</p>
+      {% if stats.days_stitched %}
+      <dl class="facts">
+        {% if stats.per_day and not stats.finished %}<div><dt>Lately</dt><dd>{{ "{:,}".format(stats.per_day | round | int) }} a day</dd></div>{% endif %}
+        {% if stats.finish %}<div><dt>Finished around</dt><dd>{{ stats.finish.strftime("%-d %B %Y") }}</dd></div>{% endif %}
+        <div><dt>Days stitched</dt><dd>{{ stats.days_stitched }}</dd></div>
+        <div><dt>Best day</dt><dd>{{ "{:,}".format(stats.best_day) }} stitches</dd></div>
+      </dl>
+      {% elif not stats.done %}
+      <p class="muted hint">Stitch mode shows the chart on its own: tap a stitch when it is done, light up one thread at a time, and bookmark where you stopped.</p>
+      {% endif %}
+    </section>
     {% endif %}
     <dl class="facts">
       <div><dt>Grid</dt><dd>{{ pattern.width }} × {{ pattern.height }} stitches</dd></div>
@@ -68,6 +100,16 @@
         <label for="copyright">Copyright line</label>
         <input id="copyright" name="copyright" value="{{ meta_copyright }}" maxlength="300" placeholder="{{ defaults.copyright or '© Your name' }}">
         <p class="muted hint">Leave blank to use the defaults from <a href="/settings">Settings</a>.</p>
+        <button type="submit" class="secondary">Save</button>
+      </form>
+    </details>
+    <details class="credits"{% if fabric_saved %} open{% endif %}>
+      <summary>Fabric colour</summary>
+      {% if fabric_saved %}<p class="notice notice-ok" role="status">Saved.</p>{% endif %}
+      <form method="post" action="/patterns/{{ id }}/fabric" class="stack-form">
+        <label for="fabric-colour">Fabric</label>
+        <input id="fabric-colour" name="colour" type="color" value="{{ pattern.fabric.colour }}">
+        <p class="muted hint">Shows behind the stitches here, in the editor and in the stitched picture.</p>
         <button type="submit" class="secondary">Save</button>
       </form>
     </details>

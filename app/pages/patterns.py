@@ -1,7 +1,7 @@
 """Saved patterns: the list (home page), the view, the editor page, import and download."""
 
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Annotated
 
 import numpy as np
@@ -12,12 +12,14 @@ from starlette.datastructures import UploadFile as StarletteUploadFile
 from app import db, store
 from app.api import charts
 from app.api import patterns as patterns_api
+from app.api import progress as progress_api
 from app.api import reconvert as reconvert_api
 from app.api.convert import available_threads
 from app.api.inventory import get_stitches_per_skein
-from app.core.inventory import shortfalls
+from app.core.inventory import normalise_hex, shortfalls
 from app.core.pattern import Pattern, Thread
 from app.core.preview import chart_pages, finished_size, png_data_uri, render_grid
+from app.core.realistic import png_bytes, render_realistic
 from app.core.reduce import confetti_score
 from app.core.symbols import MAX_SYMBOLS, SYMBOLS
 from app.core.usage import SKEIN_NOTE, preview_grid, thread_use
@@ -80,8 +82,46 @@ def pattern_page(request: Request, conn: Conn, pattern_id: int) -> HTMLResponse:
         "meta_author": (pattern.meta.author if pattern.meta else None) or "",
         "meta_copyright": (pattern.meta.copyright if pattern.meta else None) or "",
         "credits_saved": request.query_params.get("done") == "credits",
+        "fabric_saved": request.query_params.get("done") == "fabric",
+        "is_copy": request.query_params.get("done") == "duplicated",
+        "stats": progress_api.pattern_stats(pattern),
     }
     return templates.TemplateResponse(request, "pattern.html", context)
+
+
+VIEW_SIDE = 1600  # the stitched picture on the pattern's page, pixels on its long edge
+PICTURE_MARGIN = 2  # squares of bare fabric round the picture that is downloaded
+
+
+@router.get("/patterns/{pattern_id}/stitched.png")
+def stitched_picture(conn: Conn, pattern_id: int, download: bool = False) -> Response:
+    """The pattern drawn as thread on fabric. On the page it fills the pattern's own frame;
+    the download is larger, with a border of fabric, and comes as a file."""
+    pattern = load_pattern(conn, pattern_id)
+    if download:
+        data = png_bytes(render_realistic(pattern, margin=PICTURE_MARGIN))
+        name = store.download_name(pattern.name).removesuffix(".stitch.json") + ".png"
+        headers = {"Content-Disposition": f'attachment; filename="{name}"'}
+    else:
+        data = png_bytes(render_realistic(pattern, max_side=VIEW_SIDE))
+        headers = {"Cache-Control": "private, max-age=3600"}  # the page's link changes on save
+    return Response(data, media_type="image/png", headers=headers)
+
+
+@router.post("/patterns/{pattern_id}/fabric")
+def save_fabric(
+    conn: Conn, pattern_id: int, colour: Annotated[str, Form(max_length=20)]
+) -> RedirectResponse:
+    """Change the fabric colour the pattern is shown and drawn on."""
+    pattern = load_pattern(conn, pattern_id)
+    try:
+        hex_colour = normalise_hex(colour)
+    except ValueError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
+    store.save(
+        conn, pattern_id, replace(pattern, fabric=replace(pattern.fabric, colour=hex_colour))
+    )
+    return RedirectResponse(f"/patterns/{pattern_id}?done=fabric", status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/patterns/{pattern_id}/credits")
@@ -166,11 +206,16 @@ def rename(conn: Conn, pattern_id: int, name: Annotated[str, Form(max_length=200
 
 
 @router.post("/patterns/{pattern_id}/duplicate")
-def duplicate(conn: Conn, pattern_id: int) -> Response:
+def duplicate(
+    conn: Conn, pattern_id: int, then: Annotated[str, Form(max_length=10)] = ""
+) -> Response:
+    """Copy a pattern. From its own page (`then=view`) the copy opens; from the list, the list."""
     try:
-        store.duplicate(conn, pattern_id)
+        copy_id = store.duplicate(conn, pattern_id)
     except store.NotFound as e:
         raise patterns_api.not_found() from e
+    if then == "view":
+        return RedirectResponse(f"/patterns/{copy_id}?done=duplicated", status.HTTP_303_SEE_OTHER)
     return back_home("duplicated")
 
 
@@ -234,6 +279,14 @@ def editor_page(request: Request, conn: Conn, pattern_id: int) -> HTMLResponse:
         },
     }
     return templates.TemplateResponse(request, "editor.html", context)
+
+
+@router.get("/patterns/{pattern_id}/stitch", response_class=HTMLResponse)
+def stitch_page(request: Request, conn: Conn, pattern_id: int) -> HTMLResponse:
+    """Stitch mode: the chart to work from. stitch.js loads the pattern and saves progress."""
+    pattern = load_pattern(conn, pattern_id)
+    context = {"id": pattern_id, "pattern": pattern, "stats": progress_api.pattern_stats(pattern)}
+    return templates.TemplateResponse(request, "stitch.html", context)
 
 
 def ink_for(hex_colour: str) -> str:
