@@ -387,6 +387,326 @@
     return out;
   }
 
+  /** A mask of the squares a closed path goes round, the path's own squares included.
+   * `points` are cells, each touching the next (as lineCells gives them); the path is closed
+   * from its last point back to its first. */
+  function enclosedMask(points, w, h) {
+    const [fx, fy] = points[0];
+    const [lx, ly] = points[points.length - 1];
+    const path = [...points, ...lineCells(lx, ly, fx, fy).slice(1)];
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const [x, y] of path) {
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x);
+      y1 = Math.max(y1, y);
+    }
+    // A box one square bigger all round: whatever a flood from its corner can't reach is in.
+    const bw = x1 - x0 + 3;
+    const bh = y1 - y0 + 3;
+    const box = new Uint8Array(bw * bh); // 1: on the path, 2: outside it
+    for (const [x, y] of path) box[(y - y0 + 1) * bw + (x - x0 + 1)] = 1;
+    const stack = [0];
+    box[0] = 2;
+    while (stack.length) {
+      const i = stack.pop();
+      const x = i % bw;
+      for (const j of [x > 0 ? i - 1 : -1, x < bw - 1 ? i + 1 : -1, i - bw, i + bw]) {
+        if (j >= 0 && j < box.length && !box[j]) {
+          box[j] = 2;
+          stack.push(j);
+        }
+      }
+    }
+    const mask = new Uint8Array(w * h);
+    for (let y = Math.max(y0, 0); y <= Math.min(y1, h - 1); y++) {
+      for (let x = Math.max(x0, 0); x <= Math.min(x1, w - 1); x++) {
+        if (box[(y - y0 + 1) * bw + (x - x0 + 1)] !== 2) mask[y * w + x] = 1;
+      }
+    }
+    return mask;
+  }
+
+  /** A mask grown by one square on every side, or with `shrink` cut back by one. The edge
+   * of the grid counts as unselected, so a shrink pulls in from it too. */
+  function growMask(mask, w, h, shrink) {
+    const out = new Uint8Array(mask.length);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        const l = x > 0 && mask[i - 1];
+        const r = x < w - 1 && mask[i + 1];
+        const u = y > 0 && mask[i - w];
+        const d = y < h - 1 && mask[i + w];
+        out[i] = shrink ? (mask[i] && l && r && u && d ? 1 : 0) : mask[i] || l || r || u || d ? 1 : 0;
+      }
+    }
+    return out;
+  }
+
+  /** The edge of a mask as closed backstitch lines: lists of [x, y] grid points one stitch
+   * apart, each ending where it began. */
+  function outlinePaths(mask, w, h) {
+    const on = (x, y) => x >= 0 && y >= 0 && x < w && y < h && mask[y * w + x] === 1;
+    const id = (x, y) => y * (w + 1) + x;
+    // One directed edge per exposed side, going clockwise round its square.
+    const next = new Map();
+    const edge = (ax, ay, bx, by) => {
+      const from = id(ax, ay);
+      const list = next.get(from);
+      if (list) list.push(id(bx, by));
+      else next.set(from, [id(bx, by)]);
+    };
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (!mask[y * w + x]) continue;
+        if (!on(x, y - 1)) edge(x, y, x + 1, y);
+        if (!on(x + 1, y)) edge(x + 1, y, x + 1, y + 1);
+        if (!on(x, y + 1)) edge(x + 1, y + 1, x, y + 1);
+        if (!on(x - 1, y)) edge(x, y + 1, x, y);
+      }
+    }
+    const point = (p) => [p % (w + 1), Math.floor(p / (w + 1))];
+    const paths = [];
+    for (const [start, outs] of next) {
+      while (outs.length) {
+        const path = [point(start)];
+        let at = start;
+        do {
+          at = next.get(at).pop();
+          path.push(point(at));
+        } while (at !== start);
+        paths.push(path);
+      }
+    }
+    return paths;
+  }
+
+  /** Ordered-dither thresholds, 4 × 4: a blend built on these makes tidy, repeating steps
+   * that are far easier to stitch than a random scatter. */
+  const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+  /** Whether the square (x, y) takes the second colour of a blend that runs from
+   * (x0, y0), all first colour, to (x1, y1), all second. */
+  function blendPicksSecond(x, y, x0, y0, x1, y1) {
+    const vx = x1 - x0;
+    const vy = y1 - y0;
+    const t = clamp(((x - x0) * vx + (y - y0) * vy) / (vx * vx + vy * vy), 0, 1);
+    return t > (BAYER4[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
+  }
+
+  // Lettering for the Text tool: each letter's rows from the top, "#" for a stitch. Letters
+  // are as wide as they need to be; rows past a font's height hang below the line.
+
+  const FONT_MEDIUM = {
+    height: 7,
+    space: 3,
+    glyphs: {
+      A: ".###./#...#/#...#/#####/#...#/#...#/#...#",
+      B: "####./#...#/#...#/####./#...#/#...#/####.",
+      C: ".###./#...#/#..../#..../#..../#...#/.###.",
+      D: "####./#...#/#...#/#...#/#...#/#...#/####.",
+      E: "#####/#..../#..../####./#..../#..../#####",
+      F: "#####/#..../#..../####./#..../#..../#....",
+      G: ".###./#...#/#..../#.###/#...#/#...#/.###.",
+      H: "#...#/#...#/#...#/#####/#...#/#...#/#...#",
+      I: "###/.#./.#./.#./.#./.#./###",
+      J: "..###/...#./...#./...#./...#./#..#./.##..",
+      K: "#...#/#..#./#.#../##.../#.#../#..#./#...#",
+      L: "#..../#..../#..../#..../#..../#..../#####",
+      M: "#...#/##.##/#.#.#/#.#.#/#...#/#...#/#...#",
+      N: "#...#/##..#/#.#.#/#..##/#...#/#...#/#...#",
+      O: ".###./#...#/#...#/#...#/#...#/#...#/.###.",
+      P: "####./#...#/#...#/####./#..../#..../#....",
+      Q: ".###./#...#/#...#/#...#/#.#.#/#..#./.##.#",
+      R: "####./#...#/#...#/####./#.#../#..#./#...#",
+      S: ".####/#..../#..../.###./....#/....#/####.",
+      T: "#####/..#../..#../..#../..#../..#../..#..",
+      U: "#...#/#...#/#...#/#...#/#...#/#...#/.###.",
+      V: "#...#/#...#/#...#/#...#/#...#/.#.#./..#..",
+      W: "#...#/#...#/#...#/#.#.#/#.#.#/##.##/#...#",
+      X: "#...#/#...#/.#.#./..#../.#.#./#...#/#...#",
+      Y: "#...#/#...#/.#.#./..#../..#../..#../..#..",
+      Z: "#####/....#/...#./..#../.#.../#..../#####",
+      a: "...../...../.###./....#/.####/#...#/.####",
+      b: "#..../#..../####./#...#/#...#/#...#/####.",
+      c: "..../..../.###/#.../#.../#.../.###",
+      d: "....#/....#/.####/#...#/#...#/#...#/.####",
+      e: "...../...../.###./#...#/#####/#..../.###.",
+      f: "..##/.#../###./.#../.#../.#../.#..",
+      g: "...../...../.####/#...#/#...#/#...#/.####/....#/.###.",
+      h: "#..../#..../####./#...#/#...#/#...#/#...#",
+      i: "#/./#/#/#/#/#",
+      j: "..#/.../..#/..#/..#/..#/..#/#.#/.#.",
+      k: "#.../#.../#..#/#.#./##../#.#./#..#",
+      l: "#/#/#/#/#/#/#",
+      m: "...../...../##.#./#.#.#/#.#.#/#.#.#/#.#.#",
+      n: "...../...../####./#...#/#...#/#...#/#...#",
+      o: "...../...../.###./#...#/#...#/#...#/.###.",
+      p: "...../...../####./#...#/#...#/#...#/####./#..../#....",
+      q: "...../...../.####/#...#/#...#/#...#/.####/....#/....#",
+      r: "..../..../#.##/##../#.../#.../#...",
+      s: "...../...../.####/#..../.###./....#/####.",
+      t: ".#../.#../###./.#../.#../.#../..##",
+      u: "...../...../#...#/#...#/#...#/#...#/.####",
+      v: "...../...../#...#/#...#/#...#/.#.#./..#..",
+      w: "...../...../#...#/#...#/#.#.#/#.#.#/.#.#.",
+      x: "...../...../#...#/.#.#./..#../.#.#./#...#",
+      y: "...../...../#...#/#...#/#...#/#...#/.####/....#/.###.",
+      z: "...../...../#####/...#./..#../.#.../#####",
+      0: ".###./#...#/#..##/#.#.#/##..#/#...#/.###.",
+      1: ".#./##./.#./.#./.#./.#./###",
+      2: ".###./#...#/....#/...#./..#../.#.../#####",
+      3: ".###./#...#/....#/..##./....#/#...#/.###.",
+      4: "...#./..##./.#.#./#..#./#####/...#./...#.",
+      5: "#####/#..../####./....#/....#/#...#/.###.",
+      6: "..##./.#.../#..../####./#...#/#...#/.###.",
+      7: "#####/....#/...#./..#../.#.../.#.../.#...",
+      8: ".###./#...#/#...#/.###./#...#/#...#/.###.",
+      9: ".###./#...#/#...#/.####/....#/...#./.##..",
+      ".": "././././././#",
+      ",": "../../../../../.#/.#/#.",
+      "!": "#/#/#/#/#/./#",
+      "?": ".###./#...#/....#/...#./..#../...../..#..",
+      "'": "#/#/./././././.",
+      '"': "#.#/#.#/.../.../.../.../...",
+      "-": ".../.../.../###/.../.../...",
+      "+": "...../..#../..#../#####/..#../..#../.....",
+      ":": "././#/././#/.",
+      ";": "../../.#/../../.#/.#/#.",
+      "&": ".##../#..#./#..#./.##../#.#.#/#..#./.##.#",
+      "(": ".#/#./#./#./#./#./.#",
+      ")": "#./.#/.#/.#/.#/.#/#.",
+      "/": "..#/..#/.#./.#./.#./#../#..",
+      "*": "...../#.#.#/.###./#####/.###./#.#.#/.....",
+      "♥": "......./.##.##./#######/#######/.#####./..###../...#...",
+    },
+  };
+
+  const FONT_SMALL = {
+    height: 5,
+    space: 2,
+    upper: true, // capitals only: small letters use them
+    glyphs: {
+      A: ".#./#.#/###/#.#/#.#",
+      B: "##./#.#/##./#.#/##.",
+      C: ".##/#../#../#../.##",
+      D: "##./#.#/#.#/#.#/##.",
+      E: "###/#../##./#../###",
+      F: "###/#../##./#../#..",
+      G: ".##/#../#.#/#.#/.##",
+      H: "#.#/#.#/###/#.#/#.#",
+      I: "###/.#./.#./.#./###",
+      J: "..#/..#/..#/#.#/.#.",
+      K: "#.#/#.#/##./#.#/#.#",
+      L: "#../#../#../#../###",
+      M: "#...#/##.##/#.#.#/#...#/#...#",
+      N: "#..#/##.#/#.##/#..#/#..#",
+      O: ".#./#.#/#.#/#.#/.#.",
+      P: "##./#.#/##./#../#..",
+      Q: ".##./#..#/#..#/#.#./.#.#",
+      R: "##./#.#/##./#.#/#.#",
+      S: ".##/#../.#./..#/##.",
+      T: "###/.#./.#./.#./.#.",
+      U: "#.#/#.#/#.#/#.#/###",
+      V: "#.#/#.#/#.#/#.#/.#.",
+      W: "#...#/#...#/#.#.#/##.##/#...#",
+      X: "#.#/#.#/.#./#.#/#.#",
+      Y: "#.#/#.#/.#./.#./.#.",
+      Z: "###/..#/.#./#../###",
+      0: "###/#.#/#.#/#.#/###",
+      1: ".#./##./.#./.#./###",
+      2: "##./..#/.#./#../###",
+      3: "##./..#/.#./..#/##.",
+      4: "#.#/#.#/###/..#/..#",
+      5: "###/#../##./..#/##.",
+      6: ".##/#../###/#.#/###",
+      7: "###/..#/.#./.#./.#.",
+      8: "###/#.#/###/#.#/###",
+      9: "###/#.#/###/..#/##.",
+      ".": "././././#",
+      ",": "../../../.#/#.",
+      "!": "#/#/#/./#",
+      "?": "##./..#/.#./.../.#.",
+      "'": "#/#/././.",
+      '"': "#.#/#.#/.../.../...",
+      "-": ".../.../###/.../...",
+      "+": ".../.#./###/.#./...",
+      ":": "./#/./#/.",
+      ";": "../.#/../.#/#.",
+      "&": ".#../#.#./.#../#.#./.#.#",
+      "(": ".#/#./#./#./.#",
+      ")": "#./.#/.#/.#/#.",
+      "/": "..#/..#/.#./#../#..",
+      "*": ".../#.#/.#./#.#/...",
+      "♥": ".#.#./#####/#####/.###./..#..",
+    },
+  };
+
+  /** The Text tool's sizes: a font, and how many stitches each of its squares becomes. */
+  const TEXT_SIZES = {
+    small: { font: FONT_SMALL, scale: 1 },
+    medium: { font: FONT_MEDIUM, scale: 1 },
+    large: { font: FONT_MEDIUM, scale: 2 },
+  };
+
+  /** The rows of one character in a font, or null if the font has no such letter. Accented
+   * letters fall back to the plain one. */
+  function glyphRows(font, ch) {
+    const plain = ch.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    for (let c of [ch, plain, ch === "❤" ? "♥" : ch, ch === "’" || ch === "‘" ? "'" : ch]) {
+      if (font.upper) c = c.toUpperCase();
+      if (Object.hasOwn(font.glyphs, c)) return font.glyphs[c].split("/");
+    }
+    return null;
+  }
+
+  /** One line of text as squares: {w, h, cells, missing}. `cells` holds 1 where a stitch
+   * goes; `missing` lists the characters the font can't draw, which are left out. Null when
+   * nothing can be drawn. */
+  function textCells(text, size) {
+    const { font, scale } = TEXT_SIZES[size] || TEXT_SIZES.medium;
+    const letters = [];
+    const missing = [];
+    let width = 0;
+    let rows = font.height;
+    let ink = false;
+    for (const ch of text.replace(/\ufe0f/g, "")) {
+      if (/\s/.test(ch)) {
+        width += font.space + 1;
+        continue;
+      }
+      const glyph = glyphRows(font, ch);
+      if (!glyph) {
+        if (!missing.includes(ch)) missing.push(ch);
+        continue;
+      }
+      letters.push({ glyph, x: width });
+      width += glyph[0].length + 1;
+      rows = Math.max(rows, glyph.length);
+      ink = true;
+    }
+    if (!ink) return missing.length ? { w: 0, h: 0, cells: null, missing } : null;
+    width -= 1; // no gap after the last letter
+    const w = width * scale;
+    const h = rows * scale;
+    const cells = new Uint8Array(w * h);
+    for (const { glyph, x } of letters) {
+      glyph.forEach((row, gy) => {
+        for (let gx = 0; gx < row.length; gx++) {
+          if (row[gx] !== "#") continue;
+          for (let sy = 0; sy < scale; sy++) {
+            for (let sx = 0; sx < scale; sx++) cells[(gy * scale + sy) * w + (x + gx) * scale + sx] = 1;
+          }
+        }
+      });
+    }
+    return { w, h, cells, missing };
+  }
+
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
   // The editor.
@@ -455,6 +775,16 @@
       this.wandEverywhere = false;
       this.doneStroke = null; // while a stroke runs: cell index -> its done flag before
       this.doneMarking = null; // the stitched tool: true while marking, false while unmarking
+      this.lock = "any"; // what Paint, Erase, Shapes and Stamp may change: any | empty | first
+      this.lockKey = null; // with "first": what the stroke's first square held
+      this.stamp = null; // the Stamp tool's source: {x, y, dx, dy}; dx and dy set by the first stroke
+      this.stampArmed = false; // the next click sets the source
+      this.stampFrom = null; // while a stamp stroke runs: the pattern as it was when it began
+      this.lassoDrag = null; // a lasso being drawn: {points, add}
+      this.blendDrag = null; // a gradient being dragged out: {sx, sy, ex, ey, constrain}
+      this.colourB = NO_STITCH; // the thread used before this one: where a gradient starts
+      this.text = "";
+      this.textSize = "medium";
       this.messageEl = root.querySelector("[data-message]");
       this.clipAvailable = false; // set once the clipboard is known to hold something
       this.data = JSON.parse(root.querySelector("[data-editor-data]").textContent);
@@ -493,6 +823,7 @@
       this.strands = { full: 2, partial: 2, back: 1, knot: 2, ...(doc.strands || {}) };
       this.setLayers(Object.fromEntries(LAYER_KINDS.map((k) => [k, doc.stitches[k] || []])));
       this.colour = this.palette.length ? 0 : NO_STITCH;
+      this.colourB = this.palette.length > 1 ? 1 : NO_STITCH;
       this.buildThreadList();
 
       this.makeOffscreen();
@@ -659,6 +990,9 @@
       this.doneStroke = null;
       this.strokeLayers = null;
       this.shapeDrag = null;
+      this.blendDrag = null;
+      this.lassoDrag = null;
+      this.stampFrom = null;
       if (changes) for (const [i, old] of changes) this.setCell(i, old);
       if (doneChanges) for (const [i, old] of doneChanges) this.setDone(i, old);
       if (layers && layers !== this.layers) this.setLayers(layers);
@@ -1337,6 +1671,10 @@
         this.dabDone(c);
         return;
       }
+      if (this.tool === "stamp") {
+        this.dabStamp(c);
+        return;
+      }
       const value = this.tool === "erase" ? NO_STITCH : this.colour;
       if (this.tool === "paint" && value === NO_STITCH) return;
       const start = Math.floor((this.brush - 1) / 2);
@@ -1345,9 +1683,294 @@
         const m = this.mirrored("full", { x: c.x, y: c.y }, fx, fy);
         const x0 = fx ? m.x - (this.brush - 1 - start) : m.x - start;
         const y0 = fy ? m.y - (this.brush - 1 - start) : m.y - start;
-        for (const i of brushCells(x0 + start, y0 + start, this.brush, this.w, this.h)) this.setCell(i, value);
-        if (this.tool === "erase") this.eraseLayersIn(x0, y0, x0 + this.brush, y0 + this.brush);
+        for (const i of brushCells(x0 + start, y0 + start, this.brush, this.w, this.h)) {
+          if (this.lockAllows(i)) this.setCell(i, value);
+        }
+        // Erasing one colour only leaves the other kinds of stitch alone.
+        if (this.tool === "erase" && this.lock !== "first") {
+          this.eraseLayersIn(x0, y0, x0 + this.brush, y0 + this.brush);
+        }
       }
+    }
+
+    // Paint over: what the painting tools may change
+
+    /** Whether Paint over lets a tool change square `i`. "Empty squares" doesn't hold Erase
+     * back, which would then do nothing at all. */
+    lockAllows(i) {
+      if (this.lock === "any") return true;
+      const empty = this.cells[i] === NO_STITCH && !this.partialAt.has(i);
+      if (this.lock === "empty") return this.tool === "erase" || empty;
+      if (this.lockKey === null) return true;
+      return this.lockKey === NO_STITCH ? empty : this.cells[i] === this.lockKey;
+    }
+
+    /** Remember what the square a stroke starts on holds, for "Start colour". */
+    setLockKey(c) {
+      this.lockKey = this.inGrid(c) ? this.cells[c.y * this.w + c.x] : NO_STITCH;
+    }
+
+    setLock(mode) {
+      this.lock = mode;
+      this.updateControls();
+    }
+
+    /** Say why a stroke did nothing, when Paint over is the likely reason. Returns whether
+     * it said so. */
+    lockNote() {
+      if (this.lock === "any" || !["paint", "erase", "shape", "stamp"].includes(this.tool)) return false;
+      const names = { empty: "Empty squares", first: "Start colour" };
+      this.say(`Nothing changed: Paint over is set to “${names[this.lock]}”.`);
+      return true;
+    }
+
+    // Stamp: paint a copy of another part of the pattern
+
+    setStampSource(c) {
+      if (!this.inGrid(c)) return;
+      this.stamp = { x: c.x, y: c.y, dx: null, dy: null };
+      this.stampArmed = false;
+      this.say("Source set. Now paint where the copy should go.");
+      this.updateControls();
+      this.requestRender();
+    }
+
+    armStamp() {
+      this.stampArmed = !this.stampArmed;
+      this.say(this.stampArmed ? "Click or tap the square to copy from." : "");
+      this.updateControls();
+    }
+
+    /** Begin a stamp stroke at `c`; the first one after a new source fixes how far away the
+     * copy is taken from, and later strokes keep to it. */
+    startStamp(c) {
+      if (this.stampArmed || !this.stamp) {
+        this.setStampSource(c);
+        return false;
+      }
+      const s = this.stamp;
+      if (s.dx === null) {
+        s.dx = s.x - c.x;
+        s.dy = s.y - c.y;
+      }
+      // Copy from the pattern as it is now, so a stroke never copies its own copies.
+      this.stampFrom = { cells: Int16Array.from(this.cells), partials: this.partialAt, seen: new Set() };
+      this.beginStroke();
+      this.lastCell = c;
+      this.setLockKey(c);
+      this.dab(c);
+      return true;
+    }
+
+    /** Full and part stitches are copied; empty source squares leave the pattern alone. */
+    dabStamp(c) {
+      const { dx, dy } = this.stamp;
+      const from = this.stampFrom;
+      for (const i of brushCells(c.x, c.y, this.brush, this.w, this.h)) {
+        if (from.seen.has(i)) continue;
+        from.seen.add(i);
+        const x = i % this.w;
+        const y = (i - x) / this.w;
+        const sx = x + dx;
+        const sy = y + dy;
+        if (sx < 0 || sy < 0 || sx >= this.w || sy >= this.h) continue;
+        const j = sy * this.w + sx;
+        const v = from.cells[j];
+        const parts = from.partials.get(j);
+        if ((v === NO_STITCH && !parts) || !this.lockAllows(i)) continue;
+        if (v !== NO_STITCH) {
+          this.setCell(i, v);
+        } else {
+          if (this.partialAt.has(i)) this.clearPartials(i);
+          for (const p of parts) this.addPartial(p.kind, { ...p.s, x, y });
+        }
+      }
+    }
+
+    /** Where the stamp copies from: the source square, or once a stroke has fixed the
+     * distance, the squares the brush would copy right now. */
+    drawStamp(gx, gy) {
+      const s = this.stamp;
+      if (this.tool !== "stamp" || !s || this.comparing) return;
+      let x = s.x;
+      let y = s.y;
+      let size = 1;
+      if (s.dx !== null && this.hover && !this.gesture) {
+        const start = Math.floor((this.brush - 1) / 2);
+        x = this.hover.x + s.dx - start;
+        y = this.hover.y + s.dy - start;
+        size = this.brush;
+      }
+      const left = gx(x);
+      const top = gy(y);
+      const right = gx(x + size);
+      const bottom = gy(y + size);
+      this.dashedPath((ctx) => {
+        ctx.rect(left, top, right - left, bottom - top);
+        // A cross through the middle marks it as the source, not the brush.
+        const mx = (left + right) / 2;
+        const my = (top + bottom) / 2;
+        const arm = Math.min(right - left, 14 * this.dpr) / 2;
+        ctx.moveTo(mx - arm, my);
+        ctx.lineTo(mx + arm, my);
+        ctx.moveTo(mx, my - arm);
+        ctx.lineTo(mx, my + arm);
+      });
+    }
+
+    // Gradient: a dithered blend between two threads
+
+    blendReady() {
+      if (this.usable(this.colour) && this.usable(this.colourB) && this.colour !== this.colourB) return true;
+      this.say("A gradient needs two threads: pick the one to start from, then the one to end on.");
+      return false;
+    }
+
+    swapBlend() {
+      if (!this.usable(this.colourB)) return;
+      [this.colour, this.colourB] = [this.colourB, this.colour];
+      if (this.floating?.text) this.startText();
+      this.updateControls();
+      this.requestRender();
+    }
+
+    blendEnd() {
+      const d = this.blendDrag;
+      return d.constrain ? constrainEnd("line", d.sx, d.sy, d.ex, d.ey) : [d.ex, d.ey];
+    }
+
+    moveBlend(c, constrain) {
+      const d = this.blendDrag;
+      if (d.ex === c.x && d.ey === c.y && d.constrain === constrain) return;
+      d.ex = c.x;
+      d.ey = c.y;
+      d.constrain = constrain;
+      this.requestRender();
+    }
+
+    /** Fill the selection, or with none the area of one colour the drag began on, with a
+     * blend from the previous thread (at the start of the drag) to the current one (at its
+     * end). Squares with part stitches are left alone, as with Fill. */
+    commitBlend() {
+      const d = this.blendDrag;
+      if (!d) return;
+      const [ex, ey] = this.blendEnd();
+      this.blendDrag = null;
+      this.requestRender();
+      if (!this.blendReady()) return;
+      if (ex === d.sx && ey === d.sy) {
+        this.say("Drag from where the first thread should be to where the second takes over.");
+        return;
+      }
+      const start = d.sy * this.w + d.sx;
+      let region = [];
+      if (this.selection) {
+        for (let i = 0; i < this.selection.length; i++) {
+          if (this.selection[i] && !this.partialAt.has(i)) region.push(i);
+        }
+      } else if (!this.partialAt.has(start)) {
+        const walls = Int16Array.from(this.cells);
+        for (const j of this.partialAt.keys()) walls[j] = -3;
+        region = floodRegion(walls, this.w, this.h, start);
+      }
+      this.beginStroke();
+      for (const i of region) {
+        const x = i % this.w;
+        const y = (i - x) / this.w;
+        this.setCell(i, blendPicksSecond(x, y, d.sx, d.sy, ex, ey) ? this.colour : this.colourB);
+      }
+      this.endStroke();
+      const a = this.palette[this.colourB];
+      const b = this.palette[this.colour];
+      this.say(`Blended DMC ${a.dmc} into DMC ${b.dmc} over ${region.length.toLocaleString("en-GB")} squares.`);
+    }
+
+    /** The gradient being dragged out: a line with each end in its thread's colour. */
+    drawBlend(gx, gy) {
+      const d = this.blendDrag;
+      if (!d || !this.usable(this.colour) || !this.usable(this.colourB)) return;
+      const [ex, ey] = this.blendEnd();
+      const ctx = this.ctx;
+      const ax = gx(d.sx + 0.5);
+      const ay = gy(d.sy + 0.5);
+      const bx = gx(ex + 0.5);
+      const by = gy(ey + 0.5);
+      this.dashedPath((c) => {
+        c.moveTo(ax, ay);
+        c.lineTo(bx, by);
+      });
+      const r = Math.max(5 * this.dpr, Math.min(this.cellCss() * this.dpr * 0.45, 10 * this.dpr));
+      for (const [x, y, v] of [[ax, ay, this.colourB], [bx, by, this.colour]]) {
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, 2 * Math.PI);
+        ctx.fillStyle = this.palette[v].hex;
+        ctx.fill();
+        ctx.lineWidth = Math.max(2, Math.round(2 * this.dpr));
+        ctx.strokeStyle = "#FFFFFF";
+        ctx.stroke();
+        ctx.lineWidth = Math.max(1, Math.round(this.dpr));
+        ctx.strokeStyle = "#111111";
+        ctx.stroke();
+      }
+    }
+
+    // Text: lettering in the current thread, placed like a paste
+
+    /** Carry the typed text as a floating clip, at `at` (a square) or where it already was. */
+    startText(at = null) {
+      const old = this.floating;
+      if (old && !old.text) return;
+      const built = textCells(this.text, this.textSize);
+      const missing = built?.missing.length
+        ? `There are no stitches for ${built.missing.join(" ")}, so ${built.missing.length === 1 ? "it was" : "they were"} left out. `
+        : "";
+      if (!built?.cells || !this.usable(this.colour)) {
+        this.floating = null;
+        this.say(built?.cells ? "Choose a thread for the text first." : missing || (at ? "Type the text first." : ""));
+        this.updateControls();
+        this.requestRender();
+        return;
+      }
+      const { w, h } = built;
+      const t = this.palette[this.colour];
+      const clip = { w, h, cells: new Int16Array(w * h).fill(OUTSIDE), threads: [{ dmc: t.dmc, name: t.name, hex: t.hex }] };
+      for (let i = 0; i < built.cells.length; i++) if (built.cells[i]) clip.cells[i] = 0;
+      for (const kind of LAYER_KINDS) clip[kind] = [];
+      const ax = Math.floor(w / 2);
+      const ay = Math.floor(h / 2);
+      let x = old ? old.x : 0;
+      let y = old ? old.y : 0;
+      if (at) {
+        x = at.x - ax;
+        y = at.y - ay;
+      } else if (!old) {
+        // The middle of what's on screen.
+        const size = this.cellCss();
+        x = Math.floor((this.cssWidth / 2 - this.ox) / size) - ax;
+        y = Math.floor((this.cssHeight / 2 - this.oy) / size) - ay;
+      }
+      this.floating = {
+        clip,
+        x: clamp(x, 1 - w, this.w - 1),
+        y: clamp(y, 1 - h, this.h - 1),
+        ax,
+        ay,
+        lifted: false,
+        text: true,
+      };
+      this.say(`${missing}${w} × ${h}. Click or tap the pattern to place it.`);
+      this.updateControls();
+      this.requestRender();
+    }
+
+    setText(text) {
+      this.text = text;
+      this.startText();
+    }
+
+    setTextSize(size) {
+      this.textSize = size;
+      this.startText();
     }
 
     /** The stitched tool: the first square of a stroke decides between marking and unmarking. */
@@ -1398,7 +2021,9 @@
       if (!d) return;
       if (this.usable(this.colour)) {
         this.beginStroke();
-        for (const i of this.shapeIndices()) this.setCell(i, this.colour);
+        this.setLockKey({ x: d.sx, y: d.sy });
+        for (const i of this.shapeIndices()) if (this.lockAllows(i)) this.setCell(i, this.colour);
+        if (!this.stroke.size) this.lockNote();
         this.endStroke();
       }
       this.shapeDrag = null;
@@ -1446,8 +2071,20 @@
         this.toggleKnot(this.hoverPoint || { x: c.x, y: c.y });
         return false;
       }
+      if (this.tool === "hand") return false;
+      if (this.tool === "text") {
+        this.startText(this.clampCell(c));
+        return false;
+      }
       if (!this.inGrid(c) && this.tool !== "paint" && this.tool !== "erase") return false;
       const i = c.y * this.w + c.x;
+      if (this.tool === "stamp") return this.startStamp(c);
+      if (this.tool === "blend") {
+        if (!this.blendReady()) return false;
+        this.blendDrag = { sx: c.x, sy: c.y, ex: c.x, ey: c.y, constrain: !!e?.shiftKey };
+        this.requestRender();
+        return true;
+      }
       if (this.tool === "picker") {
         const partial = this.partialAt.get(i);
         const picked = this.pickAt(c);
@@ -1480,6 +2117,7 @@
       this.beginStroke();
       this.lastCell = c;
       this.doneMarking = null;
+      this.setLockKey(c);
       this.dab(c);
       return true;
     }
@@ -1493,31 +2131,38 @@
       this.lastCell = c;
     }
 
-    /** Select and Wand both make selections, and both move, copy and turn them. */
+    /** Select, Lasso and Wand all make selections, and all move, copy and turn them. */
     selecting(tool = this.tool) {
-      return tool === "select" || tool === "wand";
+      return tool === "select" || tool === "lasso" || tool === "wand";
     }
 
     setTool(tool) {
       if (tool !== "back" && this.line) this.finishLine();
       if (!this.selecting(tool) && this.floating) this.cancelFloating();
       if (!this.selecting(tool)) this.selDrag = null;
+      if (tool !== "lasso") this.lassoDrag = null;
       if (tool !== "shape") this.shapeDrag = null;
+      if (tool !== "blend") this.blendDrag = null;
+      if (tool !== "stamp") this.stampArmed = false;
       this.tool = tool;
+      if (tool === "text") this.startText();
       this.updateControls();
       this.showStrands();
       this.requestRender();
     }
 
     setColour(index) {
+      // The thread before this one is kept: it is where a gradient starts.
+      if (index !== this.colour && this.usable(this.colour)) this.colourB = this.colour;
       this.colour = index;
       if (this.tool === "erase" || this.tool === "picker") this.tool = "paint";
+      if (this.floating?.text) this.startText();
       this.updateControls();
     }
 
     setBrush(size) {
       this.brush = size;
-      if (!["paint", "erase", "shape", "done"].includes(this.tool)) this.tool = "paint";
+      if (!["paint", "erase", "shape", "stamp", "done"].includes(this.tool)) this.setTool("paint");
       this.updateControls();
       this.requestRender();
     }
@@ -1697,6 +2342,7 @@
           if (this.showGrid) this.drawGrid(x0, y0, x1, y1, gx, gy, cs / dpr);
           this.drawLayers(x0, y0, x1, y1, gx, gy);
           this.drawShape(gx, gy);
+          this.drawBlend(gx, gy);
         }
       }
       if (this.showCentre) this.drawCentre(gx, gy);
@@ -1708,6 +2354,7 @@
       ctx.strokeRect(gx(0) - 0.5, gy(0) - 0.5, gx(this.w) - gx(0) + 1, gy(this.h) - gy(0) + 1);
 
       this.drawBrush(gx, gy);
+      this.drawStamp(gx, gy);
       this.drawSelection(gx, gy);
       this.drawFloating(gx, gy);
     }
@@ -1826,7 +2473,7 @@
     drawBrush(gx, gy) {
       const c = this.hover;
       if (!c || this.gesture || this.comparing) return;
-      if (this.tool !== "paint" && this.tool !== "erase") return;
+      if (this.tool !== "paint" && this.tool !== "erase" && this.tool !== "stamp") return;
       const start = Math.floor((this.brush - 1) / 2);
       const ctx = this.ctx;
       ctx.strokeStyle = this.tool === "erase" ? "#B3261E" : ACCENT;
@@ -1897,6 +2544,24 @@
         this.shapeFill = e.target.checked;
       });
       on("mirror", "change", (e) => this.setMirror(e.target.value));
+      on("lock", "change", (e) => this.setLock(e.target.value));
+      on("stamp-source", "click", () => this.armStamp());
+      on("blend-swap", "click", () => this.swapBlend());
+      on("sel-invert", "click", () => this.invertSelection());
+      on("sel-grow", "click", () => this.growSelection(false));
+      on("sel-shrink", "click", () => this.growSelection(true));
+      on("sel-outline", "click", () => this.outlineSelection());
+      const textInput = on("text-input", "input", (e) => this.setText(e.target.value));
+      if (textInput) {
+        // Enter hands over to the pattern, where the arrows nudge the text and Enter places it.
+        textInput.addEventListener("keydown", (e) => {
+          if (e.key !== "Enter") return;
+          e.preventDefault();
+          this.canvas.focus({ preventScroll: true });
+        });
+      }
+      on("text-size", "change", (e) => this.setTextSize(e.target.value));
+      on("text-again", "click", () => this.startText());
       on("sort", "change", (e) => {
         if (e.target.value) this.sortThreads(e.target.value);
         e.target.value = "";
@@ -2052,6 +2717,28 @@
         set(n, "disabled", !this.floating && !hasSel);
       }
       for (const n of ["sel-place", "sel-cancel"]) set(n, "disabled", !this.floating);
+      // While something is being placed, the buttons for a selection make way for Place.
+      root.querySelectorAll("[data-sel-only]").forEach((el) => {
+        el.hidden = !!this.floating;
+      });
+      for (const n of ["sel-invert", "sel-grow", "sel-shrink", "sel-outline"]) {
+        set(n, "disabled", !hasSel || !!this.floating);
+      }
+      set("lock", "value", this.lock);
+      const source = root.querySelector("[data-control=stamp-source]");
+      if (source) source.setAttribute("aria-pressed", String(this.stampArmed));
+      set("text-again", "disabled", !!this.floating || !this.text.trim());
+      for (const [name, v] of [["from", this.colourB], ["to", this.colour]]) {
+        const t = this.usable(v) ? this.palette[v] : null;
+        const swatch = root.querySelector(`[data-blend=${name}]`);
+        if (!swatch) continue;
+        swatch.style.background = t ? t.hex : "transparent";
+        swatch.style.color = t ? t.ink : "inherit";
+        swatch.textContent = t ? t.symbol : "?";
+        swatch.title = t ? `DMC ${t.dmc} ${t.name}` : "No thread yet";
+        root.querySelector(`[data-blend-name=${name}]`).textContent = t ? t.dmc : "none";
+      }
+      set("blend-swap", "disabled", !this.usable(this.colourB) || !this.usable(this.colour));
       root.querySelectorAll("[data-shape]").forEach((b) =>
         b.setAttribute("aria-pressed", String(b.dataset.shape === this.shapeKind)),
       );
@@ -2323,6 +3010,9 @@
     setCanvas(s) {
       if (this.floating) this.cancelFloating();
       this.shapeDrag = null;
+      this.blendDrag = null;
+      this.lassoDrag = null;
+      this.stamp = null;
       this.line = null;
       this.updateFinishButton();
       this.selection = null;
@@ -2463,7 +3153,7 @@
     updateCursor() {
       let cursor = "crosshair";
       if (this.gesture?.kind === "pan") cursor = "grabbing";
-      else if (this.spaceDown) cursor = "grab";
+      else if (this.spaceDown || this.tool === "hand") cursor = "grab";
       else if (this.tool === "picker" || this.tool === "fill" || this.tool === "wand") cursor = "cell";
       else if (this.floating) cursor = "move";
       this.canvas.style.cursor = cursor;
@@ -2557,7 +3247,7 @@
       }
       if (this.pointers.size > 2 || this.gesture) return;
 
-      const panning = e.button === 1 || (e.button === 0 && this.spaceDown);
+      const panning = e.button === 1 || (e.button === 0 && (this.spaceDown || this.tool === "hand"));
       if (panning) {
         this.gesture = { kind: "pan", last: this.localPoint(e) };
         this.updateCursor();
@@ -2569,6 +3259,11 @@
       this.trackPoint(e.clientX, e.clientY);
       // Alt and click picks up a colour without leaving the tool.
       if (e.altKey && !this.selecting() && !this.floating) {
+        // With the Stamp, Alt and click chooses where to copy from instead.
+        if (this.tool === "stamp") {
+          this.setStampSource(cell);
+          return;
+        }
         const picked = this.pickAt(cell);
         if (picked >= 0) this.setColour(picked);
         return;
@@ -2609,6 +3304,8 @@
         this.selectMove(c, e, this.drawing === e.pointerId);
       } else if (this.drawing === e.pointerId && this.shapeDrag) {
         this.moveShape(c, e.shiftKey);
+      } else if (this.drawing === e.pointerId && this.blendDrag) {
+        this.moveBlend(c, e.shiftKey);
       } else if (this.drawing === e.pointerId && this.stroke) {
         const samples = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
         for (const s of samples.length ? samples : [e]) {
@@ -2630,7 +3327,12 @@
         this.drawing = null;
         if (this.selecting() || this.floating) this.selectUp(this.cellAt(e.clientX, e.clientY));
         else if (this.shapeDrag) this.commitShape();
-        else this.endStroke();
+        else if (this.blendDrag) this.commitBlend();
+        else {
+          if (this.stroke && !this.stroke.size && this.strokeLayers === this.layers) this.lockNote();
+          this.stampFrom = null;
+          this.endStroke();
+        }
         this.doneMarking = null;
       }
       if (this.gesture && (this.gesture.kind === "pan" || this.pointers.size < 2)) {
@@ -2726,7 +3428,7 @@
         this.deleteSelection();
         return;
       }
-      if (key === "escape" && (this.selection || this.selDrag)) {
+      if (key === "escape" && (this.selection || this.selDrag || this.lassoDrag)) {
         e.preventDefault();
         this.clearSelection();
         return;
@@ -2740,9 +3442,10 @@
         this.onSpace(e, t);
         return;
       }
-      if (this.shapeDrag && key === "escape") {
+      if ((this.shapeDrag || this.blendDrag) && key === "escape") {
         e.preventDefault();
         this.shapeDrag = null;
+        this.blendDrag = null;
         this.say("");
         this.requestRender();
         return;
@@ -2755,10 +3458,13 @@
       const tools = {
         p: "paint", e: "erase", f: "fill", i: "picker", s: "select", w: "wand", u: "shape",
         h: "half", q: "quarter", t: "three", b: "back", k: "knot", d: "done",
+        n: "hand", o: "stamp", a: "text", l: "lasso", j: "blend",
       };
       const mirrors = ["off", "x", "y", "xy"];
-      if (tools[key]) this.setTool(tools[key]);
-      else if (key === "m") this.setMirror(mirrors[(mirrors.indexOf(this.mirror) + 1) % mirrors.length]);
+      if (tools[key]) {
+        this.setTool(tools[key]);
+        if (tools[key] === "text") this.focusText();
+      } else if (key === "m") this.setMirror(mirrors[(mirrors.indexOf(this.mirror) + 1) % mirrors.length]);
       else if (["1", "2", "3"].includes(key)) this.setBrush(Number(key));
       else if (key === "+" || key === "=") this.zoomBy(ZOOM_STEP);
       else if (key === "-" || key === "_") this.zoomBy(1 / ZOOM_STEP);
@@ -2800,15 +3506,31 @@
         this.say("Move to the other end and press Enter to draw it; Esc cancels.");
         return true;
       }
-      if (this.startTool(c, e)) this.endStroke();
+      if (this.tool === "blend" && this.blendDrag) {
+        this.commitBlend();
+        return true;
+      }
+      if (this.tool === "blend") {
+        if (this.startTool(c, e)) this.say("Move to where the second thread takes over and press Enter; Esc cancels.");
+        return true;
+      }
+      if (this.startTool(c, e)) {
+        const idle = !this.stroke.size && this.strokeLayers === this.layers;
+        if (!(idle && this.lockNote())) this.describeCell(c);
+        this.stampFrom = null;
+        this.endStroke();
+      } else if (!["stamp", "text", "hand"].includes(this.tool)) {
+        // Those three have said what happened, or have nothing to say.
+        this.describeCell(c);
+      }
       this.doneMarking = null;
-      this.describeCell(c);
       return true;
     }
 
     moveKeyCursor(c) {
       this.keyCursor = c;
       if (this.shapeDrag) this.moveShape(c, false);
+      if (this.blendDrag) this.moveBlend(c, false);
       this.hover = c;
       this.hoverPoint = { x: c.x, y: c.y };
       this.showPosition(c);
@@ -2933,7 +3655,57 @@
       this.selection = null;
       this.selBounds = null;
       this.selDrag = null;
+      this.lassoDrag = null;
       this.selectionChanged();
+    }
+
+    /** Everything that wasn't selected, and nothing that was. */
+    invertSelection() {
+      if (!this.selection || this.floating) return;
+      this.setSelectionMask(this.selection.map((v) => (v ? 0 : 1)));
+    }
+
+    /** One square more all round, or with `shrink` one fewer. */
+    growSelection(shrink) {
+      if (!this.selection || this.floating) return;
+      this.setSelectionMask(growMask(this.selection, this.w, this.h, shrink));
+    }
+
+    /** Backstitch round the edge of the selection in the current thread: one undo step. */
+    outlineSelection() {
+      if (!this.selection || this.floating) return;
+      if (!this.usable(this.colour)) {
+        this.say("Choose a thread for the outline first.");
+        return;
+      }
+      const t = this.colour;
+      const key = (b) => `${b.t}:${b.points.join(";")}`;
+      const have = new Set(this.layers.back.map(key));
+      const lines = outlinePaths(this.selection, this.w, this.h)
+        .map((points) => ({ t, points, ...this.strandsField("back") }))
+        .filter((b) => !have.has(key(b)));
+      if (!lines.length) {
+        this.say("That outline is already there.");
+        return;
+      }
+      this.beginStroke();
+      this.setLayers(this.withLayers({ back: [...this.layers.back, ...lines] }));
+      this.endStroke();
+      const n = lines.reduce((sum, b) => sum + b.points.length - 1, 0);
+      this.say(`Outlined in DMC ${this.palette[t].dmc}: ${n.toLocaleString("en-GB")} backstitches.`);
+    }
+
+    /** Select what the lasso went round, its own squares included. */
+    lassoSelect(lasso) {
+      const mask = enclosedMask(lasso.points, this.w, this.h);
+      if (lasso.add && this.selection) for (let i = 0; i < mask.length; i++) if (this.selection[i]) mask[i] = 1;
+      this.setSelectionMask(mask);
+    }
+
+    focusText() {
+      const input = this.root.querySelector("[data-control=text-input]");
+      // Not on a touch screen, where it would throw the keyboard over the pattern.
+      if (input && matchMedia("(hover: hover) and (pointer: fine)").matches) input.select();
     }
 
     selectionChanged() {
@@ -3373,12 +4145,14 @@
       // One undo step: any threads added, then the stitches.
       this.endStroke(mapping.steps);
       this.floating = null;
-      this.selectClipCells(clip, f.x, f.y);
+      // A paste or move stays selected, ready to move again; lettering is simply down.
+      if (f.text) this.clearSelection();
+      else this.selectClipCells(clip, f.x, f.y);
       const notes = [...mapping.notes];
       if (dropped) {
         notes.push(`${dropped.toLocaleString("en-GB")} stitch${dropped === 1 ? "" : "es"} fell outside the grid and ${dropped === 1 ? "was" : "were"} left out.`);
       }
-      this.say(notes.join(" ") || (f.lifted ? "Moved." : "Pasted."));
+      this.say(notes.join(" ") || (f.lifted ? "Moved." : f.text ? "Text placed." : "Pasted."));
       this.updateControls();
       this.requestRender();
     }
@@ -3402,6 +4176,11 @@
         return false;
       }
       const start = this.clampCell(c);
+      if (this.tool === "lasso") {
+        this.lassoDrag = { points: [[start.x, start.y]], add: e.shiftKey };
+        this.requestRender();
+        return true;
+      }
       this.selDrag = { sx: start.x, sy: start.y, ex: start.x, ey: start.y, add: e.shiftKey };
       this.requestRender();
       return true;
@@ -3420,6 +4199,15 @@
         const end = this.clampCell(c);
         this.selDrag.ex = end.x;
         this.selDrag.ey = end.y;
+      }
+      if (pressed && this.lassoDrag) {
+        const end = this.clampCell(c);
+        const points = this.lassoDrag.points;
+        const [lx, ly] = points[points.length - 1];
+        if (lx !== end.x || ly !== end.y) {
+          points.push(...lineCells(lx, ly, end.x, end.y).slice(1));
+          this.requestRender();
+        }
       }
     }
 
@@ -3442,6 +4230,12 @@
           this.moveFloatingTo(c);
           this.placeFloating();
         }
+        return;
+      }
+      const lasso = this.lassoDrag;
+      this.lassoDrag = null;
+      if (lasso) {
+        this.lassoSelect(lasso);
         return;
       }
       const d = this.selDrag;
@@ -3496,6 +4290,16 @@
         const y1 = Math.max(d.sy, d.ey) + 1;
         this.dashedPath((ctx) => ctx.rect(gx(x0), gy(y0), gx(x1) - gx(x0), gy(y1) - gy(y0)));
         this.sizeLabel(`${x1 - x0} × ${y1 - y0}`, gx(x0), gy(y0));
+      }
+      const lasso = this.lassoDrag;
+      if (lasso) {
+        this.dashedPath((ctx) => {
+          lasso.points.forEach(([x, y], k) => {
+            if (k) ctx.lineTo(gx(x + 0.5), gy(y + 0.5));
+            else ctx.moveTo(gx(x + 0.5), gy(y + 0.5));
+          });
+          if (lasso.points.length > 2) ctx.closePath();
+        });
       }
       const b = this.selBounds;
       if (!b || this.floating) return;
@@ -3765,6 +4569,12 @@
     longLegFor,
     snapHalf,
     segmentCrossesRect,
+    enclosedMask,
+    growMask,
+    outlinePaths,
+    blendPicksSecond,
+    textCells,
+    TEXT_SIZES,
     Editor,
   };
 

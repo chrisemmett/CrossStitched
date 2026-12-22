@@ -386,5 +386,14 @@ def test_editor_page_has_the_newer_tools_and_controls(client: TestClient, patter
     for dialog in ("tidy", "canvas", "similar"):
         assert f'data-dialog="{dialog}"' in html
     assert 'data-stat="progress"' in html
+    for tool, key in (("hand", "N"), ("stamp", "O"), ("text", "A"), ("lasso", "L"), ("blend", "J")):
+        assert f'data-tool="{tool}"' in html and f'aria-keyshortcuts="{key}"' in html
+    for control in (
+        "lock", "stamp-source", "text-input", "text-size", "text-again", "blend-swap",
+        "sel-invert", "sel-grow", "sel-shrink", "sel-outline",
+    ):  # fmt: skip
+        assert f'data-control="{control}"' in html
+    for end in ("from", "to"):
+        assert f'data-blend="{end}"' in html and f'data-blend-name="{end}"' in html
     data = json.loads(html.split("data-editor-data>")[1].split("</script>")[0])
     assert data["gridMin"] == 5 and data["gridMax"] == 1000 and data["fabricCount"] == 14

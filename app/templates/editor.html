@@ -18,6 +18,11 @@
   "wand": "M4 20L14 10M15 4v3M18.5 5.5l-2 2M20 9h-3M12 6.5l1.5 1.5",
   "shape": "M4 4h9v9H4zM16.5 11.5a4 4 0 110 8a4 4 0 010-8zM4 20l7-5",
   "done": "M4 12l5 5L20 6",
+  "hand": "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3",
+  "stamp": "M10 3h4v5l2 4H8l2-4zM5 12h14v4H5zM5 20h14",
+  "text": "M5 7V4h14v3M12 4v16M9 20h6",
+  "lasso": "M12 4c4.4 0 8 2 8 4.5S16.4 13 12 13s-8-2-8-4.5S7.6 4 12 4zM8 12.5c0 3 3 3 3 5s-2 3-4 3",
+  "blend": "M4 4h16v16H4zM4 12l8-8M4 20L20 4M12 20l8-8",
 } %}
 {% macro icon(path) %}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ path }}"/></svg>{% endmacro %}
 {% block content %}
@@ -75,7 +80,7 @@
   </div>
 
   <div class="editor-tools" role="toolbar" aria-label="Tools" aria-orientation="vertical">
-    {% for id_, label, key in [("paint", "Paint", "P"), ("erase", "Erase", "E"), ("fill", "Fill", "F"), ("picker", "Picker", "I"), ("select", "Select", "S"), ("wand", "Wand", "W"), ("shape", "Shapes", "U"), ("half", "Half", "H"), ("quarter", "Quarter", "Q"), ("three", "¾ stitch", "T"), ("back", "Backstitch", "B"), ("knot", "Knot", "K"), ("done", "Stitched", "D")] %}
+    {% for id_, label, key in [("paint", "Paint", "P"), ("erase", "Erase", "E"), ("fill", "Fill", "F"), ("blend", "Gradient", "J"), ("picker", "Picker", "I"), ("stamp", "Stamp", "O"), ("select", "Select", "S"), ("lasso", "Lasso", "L"), ("wand", "Wand", "W"), ("hand", "Hand", "N"), ("shape", "Shapes", "U"), ("text", "Text", "A"), ("half", "Half", "H"), ("quarter", "Quarter", "Q"), ("three", "¾ stitch", "T"), ("back", "Backstitch", "B"), ("knot", "Knot", "K"), ("done", "Stitched", "D")] %}
     <button type="button" class="tool" data-tool="{{ id_ }}" aria-pressed="{{ 'true' if id_ == 'paint' else 'false' }}"
             title="{{ label }} ({{ key }})" aria-keyshortcuts="{{ key }}">{{ icon(icons[id_]) }}<span>{{ label }}</span></button>
     {% endfor %}
@@ -93,10 +98,17 @@
         <option value="xy">Four ways</option>
       </select>
     </label>
+    <label class="tool-mirror">Paint over
+      <select data-control="lock" title="What Paint, Erase, Shapes and Stamp may change">
+        <option value="any">Anything</option>
+        <option value="empty">Empty squares</option>
+        <option value="first">Start colour</option>
+      </select>
+    </label>
   </div>
 
   <section class="editor-main" aria-label="Pattern">
-    <div class="tool-options" data-for="shape half quarter three back knot wand done" hidden>
+    <div class="tool-options" data-for="shape half quarter three back knot wand done stamp text blend lasso hand" hidden>
       <span data-for="shape" class="option-group" role="group" aria-label="Shape">
         <button type="button" class="secondary" data-shape="line" aria-pressed="true" title="Line">Line</button>
         <button type="button" class="secondary" data-shape="rect" aria-pressed="false" title="Rectangle">Rectangle</button>
@@ -106,6 +118,25 @@
       <span data-for="shape" class="muted"><span class="for-pointer">Drag from one end to the other; Shift keeps it straight or square. The brush size sets the line width.</span><span class="for-touch">Drag from one end to the other.</span></span>
       <label data-for="wand" class="choice"><input type="checkbox" data-control="wand-everywhere"> Same colour everywhere</label>
       <span data-for="wand" class="muted">Click a colour to select the squares of it that touch; Shift and click to add.</span>
+      <span data-for="lasso" class="muted">Draw round the squares to select; Shift and draw to add. Drag a selection to move it.</span>
+      <span data-for="hand" class="muted"><span class="for-pointer">Drag to move around the pattern. With any other tool, hold Space and drag.</span><span class="for-touch">Drag to move around the pattern.</span></span>
+      <button type="button" data-for="stamp" class="secondary" data-control="stamp-source" aria-pressed="false">Set source</button>
+      <span data-for="stamp" class="muted"><span class="for-pointer">Alt and click where to copy from, then paint somewhere else.</span><span class="for-touch">Tap Set source, tap where to copy from, then paint somewhere else.</span></span>
+      <label data-for="text" class="bar-label">Text
+        <input type="text" data-control="text-input" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type here">
+      </label>
+      <label data-for="text" class="bar-label">Size
+        <select data-control="text-size">
+          <option value="small">Small, 5 high (capitals)</option>
+          <option value="medium" selected>Medium, 7 high</option>
+          <option value="large">Large, 14 high</option>
+        </select>
+      </label>
+      <button type="button" data-for="text" class="secondary" data-control="text-again" disabled>Place again</button>
+      <span data-for="text" class="muted">Stitched in the current thread. <span class="for-pointer">Click the pattern to place it.</span><span class="for-touch">Drag it into place, then tap it or Place.</span></span>
+      <span data-for="blend" class="blend-pair">From <span class="thread-swatch" data-blend="from" aria-hidden="true"></span><strong data-blend-name="from"></strong> to <span class="thread-swatch" data-blend="to" aria-hidden="true"></span><strong data-blend-name="to"></strong></span>
+      <button type="button" data-for="blend" class="secondary" data-control="blend-swap">Swap</button>
+      <span data-for="blend" class="muted">Drag from the first thread to the second. Fills the selection, or the area you start on.</span>
       <span data-for="done" class="muted">Click or drag over full stitches to mark them stitched; start on a stitched square to unmark.</span>
       <span data-for="half" class="option-group" role="group" aria-label="Half stitch direction">
         <button type="button" class="secondary" data-half-dir="/" aria-pressed="true" title="Bottom left to top right">Half /</button>
@@ -125,11 +156,16 @@
       </label>
     </div>
     <div class="selection-bar" data-selection-bar hidden>
-      <button type="button" class="secondary" data-control="sel-copy" title="Copy (Ctrl+C)">Copy</button>
-      <button type="button" class="secondary" data-control="sel-cut" title="Cut (Ctrl+X)">Cut</button>
-      <button type="button" class="secondary" data-control="sel-delete" title="Delete (Delete)">Delete</button>
-      <button type="button" class="secondary" data-control="sel-paste" title="Paste (Ctrl+V)">Paste</button>
-      <span class="bar-divider" aria-hidden="true"></span>
+      <button type="button" class="secondary" data-sel-only data-control="sel-copy" title="Copy (Ctrl+C)">Copy</button>
+      <button type="button" class="secondary" data-sel-only data-control="sel-cut" title="Cut (Ctrl+X)">Cut</button>
+      <button type="button" class="secondary" data-sel-only data-control="sel-delete" title="Delete (Delete)">Delete</button>
+      <button type="button" class="secondary" data-sel-only data-control="sel-paste" title="Paste (Ctrl+V)">Paste</button>
+      <span class="bar-divider" data-sel-only aria-hidden="true"></span>
+      <button type="button" class="secondary" data-sel-only data-control="sel-invert" title="Select everything else instead">Invert</button>
+      <button type="button" class="secondary" data-sel-only data-control="sel-grow" title="Select one square more all round">Grow</button>
+      <button type="button" class="secondary" data-sel-only data-control="sel-shrink" title="Select one square fewer all round">Shrink</button>
+      <button type="button" class="secondary" data-sel-only data-control="sel-outline" title="Backstitch round the selection in the current thread">Outline</button>
+      <span class="bar-divider" data-sel-only aria-hidden="true"></span>
       <button type="button" class="secondary" data-control="sel-flip-h" title="Flip left to right (H)">Flip ↔</button>
       <button type="button" class="secondary" data-control="sel-flip-v" title="Flip top to bottom (V)">Flip ↕</button>
       <button type="button" class="secondary" data-control="sel-rotate-cw" title="Rotate a quarter turn clockwise (R)">Rotate ↻</button>
@@ -229,14 +265,20 @@
       <h2 id="help-dialog-title">Using the editor</h2>
       <ul class="for-touch">
         <li>Two fingers to move around, pinch to zoom.</li>
-        <li>With Select, drag to select and drag a selection to move it.</li>
+        <li>With Select, drag to select and drag a selection to move it. Lasso selects whatever you draw round.</li>
+        <li>Hand moves around with one finger.</li>
+        <li>Stamp paints a copy of another part of the pattern: Set source, tap the part to copy, then paint.</li>
         <li>Erase removes every kind of stitch under it.</li>
         <li>Press and hold a thread for more options.</li>
       </ul>
       <ul class="for-pointer">
         <li>Space and drag, or two fingers, to move around. Ctrl and scroll, or pinch, to zoom.</li>
         <li>With Select (S), drag to select, Shift and drag to add, drag a selection to move it; R rotates it.</li>
-        <li>Alt and click picks up a colour with any tool.</li>
+        <li>Lasso (L) selects whatever you draw round. Invert, Grow and Shrink change a selection; Outline backstitches round it.</li>
+        <li>Stamp (O): Alt and click where to copy from, then paint somewhere else.</li>
+        <li>Gradient (J): pick two threads one after the other, then drag across a selection or an area of one colour.</li>
+        <li>Paint over (under the tools) keeps Paint, Erase, Shapes and Stamp to empty squares, or to the colour a stroke starts on.</li>
+        <li>Alt and click picks up a colour with any other tool.</li>
         <li>Erase removes every kind of stitch under it.</li>
         <li>Without a mouse: click or Tab to the pattern, move with the arrow keys (Shift for 10) and press Enter to use the tool.</li>
         <li>Press ? to open this help again.</li>
