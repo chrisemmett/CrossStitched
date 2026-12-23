@@ -1871,6 +1871,11 @@ main > .eyebrow:first-child {
 .stage:not([data-view="original"]) .frame-original,
 .stage:not([data-view="now"]) .frame-now,
 .stage:not([data-view="realistic"]) .frame-realistic {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.frame-realistic {
   position: absolute;
   inset: 0;
   display: grid;

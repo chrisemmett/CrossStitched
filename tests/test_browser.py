@@ -360,7 +360,12 @@ def test_stitched_picture_zooms_in_and_fetches_the_detail(page: Any, pattern_url
         }"""
     ) == [2, -100, -60, -400, 0, 8]
 
+    # Each view shows its own picture and hides the others.
+    shown = """() => [".frame-preview", ".frame-realistic"].map(
+        (name) => getComputedStyle(document.querySelector(name)).opacity)"""
+    assert page.evaluate(shown) == ["1", "0"]
     page.click('[data-view-button="realistic"]')
+    page.wait_for_function(f"({shown})().join() === '0,1'")
     cloth = page.locator("[data-zoom]")
     picture = cloth.locator("img")
     page.wait_for_function("document.querySelector('[data-zoom] img').naturalWidth > 0")
