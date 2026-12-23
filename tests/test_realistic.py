@@ -8,7 +8,14 @@ import numpy as np
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app.core.realistic import png_bytes, render_realistic, scale_for
+from app.core.pattern import Pattern
+from app.core.realistic import (
+    jpeg_bytes,
+    picture_margin,
+    png_bytes,
+    render_realistic,
+    scale_for,
+)
 from app.export.stitch_json import read_stitch_json
 from tests.test_editor import pattern_id  # noqa: F401  (fixture)
 
@@ -55,15 +62,65 @@ def test_backstitch_and_knots_change_the_picture() -> None:
     )
 
 
-def test_png_bytes_is_a_png() -> None:
-    data = png_bytes(render_realistic(read_stitch_json(ALL_TYPES), scale=8))
-    assert Image.open(io.BytesIO(data)).format == "PNG"
+def block_of(colour_index: int, size: int = 30) -> Pattern:
+    """A `size` square pattern: one thread throughout, or with -1 nothing stitched."""
+    pattern = read_stitch_json(ALL_TYPES)
+    full = np.full((size, size), colour_index, dtype=pattern.full.dtype)
+    return replace(pattern, full=full, half=[], quarter=[], three_quarter=[], back=[], knot=[])
+
+
+def test_no_two_stitches_are_quite_alike_but_the_picture_is_always_the_same() -> None:
+    pattern = block_of(0)
+    image = render_realistic(pattern, scale=8)
+    assert np.array_equal(image, render_realistic(pattern, scale=8))
+    squares = image.reshape(30, 8, 30, 8, 3).astype(float).mean(axis=(1, 3, 4))
+    # One flat colour on the chart; in thread, stitch by stitch, it varies a little.
+    assert 1.5 < squares.std() < 12
+    assert len(np.unique(squares.round(1))) > 100
+
+
+def test_light_falls_from_the_top_left() -> None:
+    for pattern in (block_of(0), block_of(-1)):  # thread, and bare fabric
+        image = render_realistic(pattern, scale=4).astype(float)
+        assert image[:40, :40].mean() > image[-40:, -40:].mean()
+
+
+def test_thread_casts_a_shadow_on_bare_fabric_below_and_to_the_right() -> None:
+    bare = block_of(-1, size=5)
+    full = bare.full.copy()
+    full[2, 2] = 0
+    image = render_realistic(replace(bare, full=full), scale=16).astype(float)
+    plain = render_realistic(bare, scale=16).astype(float)
+
+    def square(picture: np.ndarray, x: int, y: int) -> float:
+        return float(picture[y * 16 : (y + 1) * 16, x * 16 : (x + 1) * 16].mean())
+
+    for x, y in ((3, 2), (2, 3), (3, 3)):
+        assert square(image, x, y) < square(plain, x, y) - 0.5
+    for x, y in ((1, 2), (2, 1), (1, 1)):
+        assert square(image, x, y) == square(plain, x, y)
+
+
+def test_picture_margin_grows_with_the_piece() -> None:
+    assert picture_margin(4, 3) == 2
+    assert picture_margin(281, 211) == 17
+
+
+def test_png_and_jpeg_bytes() -> None:
+    image = render_realistic(read_stitch_json(ALL_TYPES), scale=8)
+    assert Image.open(io.BytesIO(png_bytes(image))).format == "PNG"
+    assert Image.open(io.BytesIO(jpeg_bytes(image))).format == "JPEG"
 
 
 def test_stitched_picture_routes(client: TestClient, pattern_id: int) -> None:  # noqa: F811
+    r = client.get(f"/patterns/{pattern_id}/stitched.jpg")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+    view = Image.open(io.BytesIO(r.content))
+    r = client.get(f"/patterns/{pattern_id}/stitched.jpg?detail=true")
+    detail = Image.open(io.BytesIO(r.content))
+    assert detail.width >= view.width and detail.width / detail.height == view.width / view.height
     r = client.get(f"/patterns/{pattern_id}/stitched.png")
     assert r.status_code == 200 and r.headers["content-type"] == "image/png"
-    view = Image.open(io.BytesIO(r.content))
     r = client.get(f"/patterns/{pattern_id}/stitched.png?download=true")
     assert r.headers["content-disposition"].startswith("attachment; filename=")
     assert r.headers["content-disposition"].endswith('.png"')
@@ -72,6 +129,7 @@ def test_stitched_picture_routes(client: TestClient, pattern_id: int) -> None:  
     assert client.get("/patterns/9999/stitched.png").status_code == 404
     html = client.get(f"/patterns/{pattern_id}").text
     assert 'data-view-button="realistic"' in html and "stitched.png?download=true" in html
+    assert "stitched.jpg?detail=true" in html and "data-zoom" in html
 
 
 def test_fabric_colour_can_be_changed(client: TestClient, pattern_id: int) -> None:  # noqa: F811

@@ -1871,16 +1871,83 @@ main > .eyebrow:first-child {
 .stage:not([data-view="original"]) .frame-original,
 .stage:not([data-view="now"]) .frame-now,
 .stage:not([data-view="realistic"]) .frame-realistic {
-  opacity: 0;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  transition: opacity 0.35s var(--ease);
+}
+
+/* The piece itself: cloth in a slim wooden frame, and a window to zoom about in. */
+.cloth {
+  aspect-ratio: var(--cloth-ratio, 1);
+  position: relative;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgb(250 240 226);
+  box-shadow:
+    0 0 0 1px #5e3d22,
+    0 0 0 6px #a8774a,
+    0 0 0 7px #6b4526,
+    0 8px 26px 6px rgb(58 30 12 / 30%);
+  cursor: zoom-in;
+}
+
+.cloth-wide {
+  width: 100%;
+}
+
+.cloth-tall {
+  height: 100%;
+}
+
+.cloth.is-zoomed {
+  cursor: grab;
+  touch-action: none;
+}
+
+.cloth.is-panning {
+  cursor: grabbing;
+}
+
+.cloth > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: 0 0;
+  transition: transform 0.25s var(--ease);
+}
+
+/* The frame's shadow, falling on the cloth. */
+.cloth::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow:
+    inset 0 0 0 1px rgb(58 30 12 / 30%),
+    inset 0 2px 8px rgb(58 30 12 / 35%);
   pointer-events: none;
 }
 
-.frame-realistic {
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border-radius: 4px;
-  box-shadow: 0 6px 24px rgb(58 30 12 / 26%);
+.cloth.is-panning > img {
+  transition: none;
+}
+
+.stage:not([data-view="realistic"]) [data-show-for="realistic"] {
+  display: none;
+}
+
+.zoom-buttons {
+  display: inline-flex;
+  gap: 0.35rem;
+  margin-left: auto;
+}
+
+.zoom-buttons .button {
+  min-height: 2.2rem;
+  min-width: 2.2rem;
+  padding: 0 0.7rem;
+  font-size: 0.85rem;
 }
 
 .frame-now {

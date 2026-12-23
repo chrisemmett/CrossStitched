@@ -7,6 +7,7 @@ from typing import Annotated
 import numpy as np
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from numpy.typing import NDArray
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from app import db, store
@@ -19,7 +20,7 @@ from app.api.inventory import get_stitches_per_skein
 from app.core.inventory import normalise_hex, shortfalls
 from app.core.pattern import Pattern, Thread
 from app.core.preview import chart_pages, finished_size, png_data_uri, render_grid
-from app.core.realistic import png_bytes, render_realistic
+from app.core.realistic import jpeg_bytes, picture_margin, png_bytes, render_realistic
 from app.core.reduce import confetti_score
 from app.core.symbols import MAX_SYMBOLS, SYMBOLS
 from app.core.usage import SKEIN_NOTE, preview_grid, thread_use
@@ -66,9 +67,12 @@ def pattern_page(request: Request, conn: Conn, pattern_id: int) -> HTMLResponse:
     image = render_grid(
         preview_grid(pattern), [t.hex for t in pattern.palette], pattern.fabric.colour
     )
+    margin = picture_margin(pattern.width, pattern.height)
     context = {
         "id": pattern_id,
         "pattern": pattern,
+        "cloth_width": pattern.width + 2 * margin,
+        "cloth_height": pattern.height + 2 * margin,
         "image": png_data_uri(image),
         "has_picture": reconvert_api.has_picture(pattern),
         "size": finished_size(pattern.width, pattern.height, pattern.fabric.count).describe(),
@@ -90,21 +94,33 @@ def pattern_page(request: Request, conn: Conn, pattern_id: int) -> HTMLResponse:
 
 
 VIEW_SIDE = 1600  # the stitched picture on the pattern's page, pixels on its long edge
-PICTURE_MARGIN = 2  # squares of bare fabric round the picture that is downloaded
+DETAIL_SIDE = 3200  # and the one fetched to zoom in on
+
+
+def _stitched(pattern: Pattern, max_side: int) -> NDArray[np.uint8]:
+    margin = picture_margin(pattern.width, pattern.height)
+    return render_realistic(pattern, margin=margin, max_side=max_side)
+
+
+@router.get("/patterns/{pattern_id}/stitched.jpg")
+def stitched_view(conn: Conn, pattern_id: int, detail: bool = False) -> Response:
+    """The pattern drawn as thread on fabric, for the pattern's page: the whole piece, or
+    with `detail` the larger picture to zoom in on."""
+    pattern = load_pattern(conn, pattern_id)
+    data = jpeg_bytes(_stitched(pattern, DETAIL_SIDE if detail else VIEW_SIDE))
+    headers = {"Cache-Control": "private, max-age=3600"}  # the page's link changes on save
+    return Response(data, media_type="image/jpeg", headers=headers)
 
 
 @router.get("/patterns/{pattern_id}/stitched.png")
 def stitched_picture(conn: Conn, pattern_id: int, download: bool = False) -> Response:
-    """The pattern drawn as thread on fabric. On the page it fills the pattern's own frame;
-    the download is larger, with a border of fabric, and comes as a file."""
+    """The same picture without loss, at its largest; with `download` it comes as a file."""
     pattern = load_pattern(conn, pattern_id)
+    headers = {"Cache-Control": "private, max-age=3600"}
     if download:
-        data = png_bytes(render_realistic(pattern, margin=PICTURE_MARGIN))
         name = store.download_name(pattern.name).removesuffix(".stitch.json") + ".png"
         headers = {"Content-Disposition": f'attachment; filename="{name}"'}
-    else:
-        data = png_bytes(render_realistic(pattern, max_side=VIEW_SIDE))
-        headers = {"Cache-Control": "private, max-age=3600"}  # the page's link changes on save
+    data = png_bytes(_stitched(pattern, DETAIL_SIDE))
     return Response(data, media_type="image/png", headers=headers)
 
 
@@ -260,9 +276,12 @@ def editor_page(request: Request, conn: Conn, pattern_id: int) -> HTMLResponse:
     pattern = load_pattern(conn, pattern_id)
     counts = full_stitch_counts(pattern)
     owned, full_range = available_threads(conn)
+    margin = picture_margin(pattern.width, pattern.height)
     context = {
         "id": pattern_id,
         "pattern": pattern,
+        "cloth_width": pattern.width + 2 * margin,
+        "cloth_height": pattern.height + 2 * margin,
         "has_picture": reconvert_api.has_picture(pattern),
         "used": sum(1 for c in counts if c),
         "total": sum(counts),

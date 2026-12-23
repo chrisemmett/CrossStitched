@@ -33,7 +33,7 @@ Turn any photo into a cross stitch chart that uses only the DMC threads you alre
 
 Under the preview, *Worth buying* lists up to three threads you don't own that would bring the pattern closest to the photo, with how much each would help.
 
-Then *Create pattern*. The pattern's page has the same *Original* and *Pattern* switch, to compare the two, and a third view, *Stitched*, which draws the pattern as thread on fabric. *Download as a picture* saves that view; *Fabric colour* changes the cloth behind it; *Duplicate* makes a copy to experiment on.
+Then *Create pattern*. The pattern's page has the same *Original* and *Pattern* switch, to compare the two, and a third view, *Stitched*, which draws the pattern as thread on fabric: the whole piece in a frame, with the light and the small unevenness of real stitching. Click it (or pinch, or use the + and − buttons) to look closer, down to single crosses, and drag to move about. *Download as a picture* saves that view; *Fabric colour* changes the cloth behind it; *Duplicate* makes a copy to experiment on.
 
 **A blank canvas.** Choose *Start from a blank canvas*, give the size in stitches and a few starting threads (DMC numbers, such as `310, blanc, 321`). Add more threads in the editor whenever you like.
 

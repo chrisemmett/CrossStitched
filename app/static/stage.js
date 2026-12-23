@@ -25,6 +25,7 @@
       stage.dataset.ready = "true";
       setUpToggle(stage);
       if (stage.querySelector("[data-marquee]")) setUpCrop(stage);
+      if (stage.querySelector("[data-zoom]")) setUpZoom(stage);
       if (document.querySelector("[data-background]")) setUpBackground(stage);
     }
   }
@@ -120,6 +121,159 @@
       });
     }
   }
+
+  // The stitched picture on the pattern page: click or pinch to look closer, drag to move
+  // about. Close up, a larger picture is fetched, so each cross is drawn in full.
+  const STITCH_PX = 22; // how large a stitch gets at the closest zoom, in CSS pixels
+  const ZOOM_STEP = 2;
+
+  // Keep a zoomed picture covering its box: `at` is its top left, in the box's pixels.
+  function keepInside(view, box) {
+    const zoom = clamp(view.zoom, 1, view.most);
+    return {
+      ...view,
+      zoom,
+      x: clamp(view.x, box.width * (1 - zoom), 0),
+      y: clamp(view.y, box.height * (1 - zoom), 0),
+    };
+  }
+
+  // Zoom to `zoom`, holding the point (px, py) of the box still.
+  function zoomAbout(view, box, zoom, px, py) {
+    const next = clamp(zoom, 1, view.most);
+    const k = next / view.zoom;
+    return keepInside({ ...view, zoom: next, x: px - (px - view.x) * k, y: py - (py - view.y) * k }, box);
+  }
+
+  function setUpZoom(stage) {
+    const cloth = stage.querySelector("[data-zoom]");
+    const img = cloth.querySelector("img");
+    const zoomIn = stage.querySelector("[data-zoom-in]");
+    const zoomOut = stage.querySelector("[data-zoom-out]");
+    const fit = stage.querySelector("[data-zoom-fit]");
+    const stitches = Number(cloth.dataset.stitches) || 100;
+    let view = { zoom: 1, x: 0, y: 0, most: 2 };
+    const pointers = new Map();
+    let moved = false;
+    let pinch = null;
+
+    const box = () => cloth.getBoundingClientRect();
+
+    function show(next) {
+      const b = box();
+      view = keepInside({ ...next, most: Math.max(2, (STITCH_PX * stitches) / (b.width || 1)) }, b);
+      img.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
+      cloth.classList.toggle("is-zoomed", view.zoom > 1);
+      cloth.dataset.zoomLevel = String(Math.round(view.zoom * 100) / 100);
+      if (zoomOut) zoomOut.disabled = view.zoom <= 1;
+      if (fit) fit.disabled = view.zoom <= 1;
+      if (zoomIn) zoomIn.disabled = view.zoom >= view.most;
+      // Close up, swap in the larger picture once it has arrived.
+      if (view.zoom > 1.2 && img.dataset.detailSrc && !img.dataset.src) {
+        const detail = new Image();
+        const src = img.dataset.detailSrc;
+        img.removeAttribute("data-detail-src");
+        detail.addEventListener("load", () => {
+          img.src = src;
+        });
+        detail.src = src;
+      }
+    }
+
+    function zoomBy(factor, px, py) {
+      const b = box();
+      show(zoomAbout(view, b, view.zoom * factor, px ?? b.width / 2, py ?? b.height / 2));
+    }
+
+    zoomIn?.addEventListener("click", () => zoomBy(ZOOM_STEP));
+    zoomOut?.addEventListener("click", () => zoomBy(1 / ZOOM_STEP));
+    fit?.addEventListener("click", () => show({ ...view, zoom: 1, x: 0, y: 0 }));
+
+    cloth.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pointers.size === 1) moved = false;
+      pinch = null;
+      cloth.setPointerCapture(event.pointerId);
+    });
+
+    cloth.addEventListener("pointermove", (event) => {
+      const last = pointers.get(event.pointerId);
+      if (!last) return;
+      const here = { x: event.clientX, y: event.clientY };
+      pointers.set(event.pointerId, here);
+      const b = box();
+      if (pointers.size === 2) {
+        const [p, q] = [...pointers.values()];
+        const apart = Math.hypot(p.x - q.x, p.y - q.y) || 1;
+        const mid = { x: (p.x + q.x) / 2 - b.left, y: (p.y + q.y) / 2 - b.top };
+        if (pinch) {
+          const zoomed = zoomAbout(view, b, (view.zoom * apart) / pinch.apart, mid.x, mid.y);
+          show({ ...zoomed, x: zoomed.x + mid.x - pinch.mid.x, y: zoomed.y + mid.y - pinch.mid.y });
+        }
+        pinch = { apart, mid };
+        moved = true;
+        cloth.classList.add("is-panning");
+        return;
+      }
+      const dx = here.x - last.x;
+      const dy = here.y - last.y;
+      if (!moved && Math.hypot(dx, dy) < 3) {
+        pointers.set(event.pointerId, last); // not a drag yet: keep measuring from the start
+        return;
+      }
+      moved = true;
+      if (view.zoom <= 1) return;
+      cloth.classList.add("is-panning");
+      show({ ...view, x: view.x + dx, y: view.y + dy });
+    });
+
+    function lift(event) {
+      if (!pointers.delete(event.pointerId)) return;
+      pinch = null;
+      if (pointers.size) return;
+      cloth.classList.remove("is-panning");
+      // A click, not a drag: step closer where it landed, and back out from the closest.
+      if (!moved && event.type === "pointerup") {
+        const b = box();
+        if (view.zoom >= view.most) show({ ...view, zoom: 1, x: 0, y: 0 });
+        else zoomBy(ZOOM_STEP, event.clientX - b.left, event.clientY - b.top);
+      }
+    }
+
+    cloth.addEventListener("pointerup", lift);
+    cloth.addEventListener("pointercancel", lift);
+
+    // A pinch on a trackpad arrives as a wheel with Ctrl held; a plain wheel scrolls the page.
+    cloth.addEventListener(
+      "wheel",
+      (event) => {
+        if (!event.ctrlKey && !event.metaKey) return;
+        event.preventDefault();
+        const b = box();
+        zoomBy(Math.exp(-event.deltaY / 120), event.clientX - b.left, event.clientY - b.top);
+      },
+      { passive: false },
+    );
+
+    cloth.addEventListener("keydown", (event) => {
+      const pan = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[event.key];
+      if (pan && view.zoom > 1) {
+        const b = box();
+        show({ ...view, x: view.x + (pan[0] * b.width) / 4, y: view.y + (pan[1] * b.height) / 4 });
+      } else if (event.key === "+" || event.key === "=") zoomBy(ZOOM_STEP);
+      else if (event.key === "-") zoomBy(1 / ZOOM_STEP);
+      else if (event.key === "0" || event.key === "Escape") show({ ...view, zoom: 1, x: 0, y: 0 });
+      else return;
+      event.preventDefault();
+    });
+
+    window.addEventListener("resize", () => {
+      if (cloth.isConnected) show(view);
+    });
+  }
+
+  window.CrossStitchedStage = { keepInside, zoomAbout };
 
   function setUpCrop(stage) {
     const frame = stage.querySelector("[data-frame]");
