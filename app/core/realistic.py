@@ -5,6 +5,12 @@ of each pixel the thread covers, and how light or dark it is there (a strand is 
 it is brightest along its middle). The tiles are then laid over the fabric in the stitches'
 colours. Backstitch and knots, which don't sit in one square, are drawn the same way over
 the squares they cross.
+
+A flat field of identical crosses looks printed, so the picture is also given what a real
+piece has: each stitch pulled a little tighter or looser than its neighbours, light from the
+top left that catches the top legs and falls off across cloth that never lies quite flat,
+and a soft shadow on bare fabric beside the raised thread. All of it comes from a fixed
+seed, so the same pattern always draws the same picture.
 """
 
 import io
@@ -27,6 +33,10 @@ BAND_ROWS = 24  # stitch rows composed at a time, to keep memory steady on big p
 Tile = tuple[NDArray[np.float32], NDArray[np.float32]]  # (cover 0 to 1, lightness multiplier)
 Point = tuple[float, float]
 
+LIGHT: Point = (-math.sqrt(0.5), -math.sqrt(0.5))  # towards the light, at the top left
+TENSIONS = (0.86, 0.93, 1.0, 1.0, 1.05)  # leg widths, as hand tension varies them
+SEED = 310
+
 CORNERS: dict[str, Point] = {"tl": (0.0, 0.0), "tr": (1.0, 0.0), "bl": (0.0, 1.0), "br": (1.0, 1.0)}
 LEGS: dict[str, tuple[Point, Point]] = {
     "\\": ((0.0, 0.0), (1.0, 1.0)),
@@ -38,6 +48,11 @@ CENTRE: Point = (0.5, 0.5)
 def scale_for(width: int, height: int, max_side: int = DEFAULT_MAX_SIDE) -> int:
     """Pixels per stitch: as large as fits `max_side`, within sensible limits."""
     return max(MIN_SCALE, min(MAX_SCALE, max_side // max(width, height, 1)))
+
+
+def picture_margin(width: int, height: int) -> int:
+    """Squares of bare fabric to leave round a picture of the whole piece."""
+    return max(2, round(0.06 * max(width, height)))
 
 
 def thread_radius(strands: int) -> float:
@@ -53,9 +68,15 @@ def _strand(xs: NDArray, ys: NDArray, a: Point, b: Point, radius: float, scale: 
     along = np.clip(((xs - ax) * dx + (ys - ay) * dy) / length**2, 0, 1)
     distance = np.hypot(xs - (ax + along * dx), ys - (ay + along * dy))
     cover = np.clip((radius - distance) * scale + 0.5, 0, 1)
-    across = np.clip(distance / radius, 0, 1)
-    # Round in section, with a faint twist along its length.
-    light = 0.74 + 0.36 * (1 - across**2) + 0.035 * np.sin(along * length * 2 * math.pi * 3.2)
+    # Round in section, brightest on the side turned to the light: a strand lying across
+    # the light has sheen, one lying along it has none.
+    nx, ny = -dy / length, dx / length
+    facing = nx * LIGHT[0] + ny * LIGHT[1]
+    side = ((xs - ax) * nx + (ys - ay) * ny) / radius
+    across = np.clip(side - 0.18 * facing, -1.4, 1.4)
+    light = 0.74 + (0.36 + 0.04 * abs(facing)) * (1 - across**2)
+    # A faint twist along its length.
+    light = light + 0.035 * np.sin(along * length * 2 * math.pi * 3.2)
     return cover.astype(np.float32), light.astype(np.float32)
 
 
@@ -81,10 +102,13 @@ def _grid(scale: int) -> tuple[NDArray, NDArray]:
 
 
 @cache
-def stitch_tile(scale: int, kind: str, direction: str, corner: str, strands: int) -> Tile:
-    """The tile for a stitch in one square. `kind` is full, half, quarter or threeQuarter."""
+def stitch_tile(
+    scale: int, kind: str, direction: str, corner: str, strands: int, tension: float = 1.0
+) -> Tile:
+    """The tile for a stitch in one square. `kind` is full, half, quarter or threeQuarter;
+    `tension` widens or narrows the thread."""
     xs, ys = _grid(scale)
-    radius = thread_radius(strands)
+    radius = thread_radius(strands) * tension
 
     def leg(a: Point, b: Point) -> Tile:
         return _strand(xs, ys, *_inset(a, b, radius * 0.6), radius, scale)
@@ -108,6 +132,48 @@ def fabric_tile(scale: int) -> NDArray[np.float32]:
     corner = np.hypot(np.minimum(xs, 1 - xs), np.minimum(ys, 1 - ys))
     hole = np.clip((0.1 - corner) * scale * 0.9 + 0.5, 0, 1)
     return (weave * (1 - 0.26 * hole)).astype(np.float32)
+
+
+@cache
+def shadow_tiles(scale: int) -> NDArray[np.float32]:
+    """Eight lightness tiles for a bare square, by which neighbours are stitched (1 above,
+    2 to the left, 4 above left): thread stands proud of the fabric and shades it."""
+    xs, ys = _grid(scale)
+    falls = (ys, xs, np.hypot(xs, ys))
+    tiles = np.ones((8, scale, scale), dtype=np.float32)
+    for code in range(8):
+        depth = np.zeros_like(xs)
+        for bit, distance in enumerate(falls):
+            if code >> bit & 1:
+                depth = np.maximum(depth, np.exp(-((distance / 0.28) ** 2)))
+        tiles[code] = 1 - 0.16 * depth
+    return tiles
+
+
+def _lighting(h: int, w: int) -> tuple[NDArray[np.float32], NDArray[np.float32]]:
+    """Lightness per square, for the fabric and for the thread on it. The light falls off
+    from the top left and the cloth rises and dips; thread, having more sheen, shows it
+    more, and each stitch differs a little from the next."""
+    rng = np.random.default_rng(SEED)
+    coarse = rng.random((h // 14 + 3, w // 14 + 3)).astype(np.float32)
+    waves = np.asarray(Image.fromarray(coarse, mode="F").resize((w, h), Image.BICUBIC)) - 0.5
+    ys, xs = np.mgrid[0:h, 0:w]
+    fall = 0.5 - (xs + ys) / max(w + h - 2, 1)  # 0.5 at the top left to -0.5 opposite
+    field = 0.05 * fall + 0.07 * waves
+    stitch = 0.1 * (rng.random((h, w)) - 0.5)
+    return (1 + field).astype(np.float32), (1 + 1.6 * field + stitch).astype(np.float32)
+
+
+def _cells(values: NDArray, scale: int) -> NDArray:
+    """One value per square, spread over the square's pixels."""
+    return np.repeat(np.repeat(values, scale, axis=0), scale, axis=1)
+
+
+def _spread(tiles: NDArray[np.float32], which: NDArray) -> NDArray[np.float32]:
+    """The picture made by laying `tiles[which]` in each square."""
+    rows, w = which.shape
+    s = tiles.shape[-1]
+    return tiles[which].transpose(0, 2, 1, 3).reshape(rows * s, w * s)
 
 
 def _blend(out: NDArray[np.uint8], y0: int, x0: int, tile: Tile, rgb: NDArray[np.float32]) -> None:
@@ -154,18 +220,28 @@ def render_realistic(
     grid = np.full((h, w), NO_STITCH, dtype=np.int16)
     grid[margin : margin + pattern.height, margin : margin + pattern.width] = pattern.full
 
-    ground = fabric_tile(s)[..., np.newaxis] * fabric  # one square of fabric, (s, s, 3)
-    cover, light = stitch_tile(s, "full", "/", "tl", pattern.strands.full)
+    fabric_light, thread_light = _lighting(h, w)
+    on = grid >= 0
+    tension = np.random.default_rng(SEED + 1).integers(0, len(TENSIONS), size=(h, w))
+    tiles = [stitch_tile(s, "full", "/", "tl", pattern.strands.full, t) for t in TENSIONS]
+    covers = np.stack([cover for cover, _ in tiles])
+    lights = np.stack([light for _, light in tiles])
+    # Which stitched neighbours shade each square: above, to the left, above left.
+    shaded = np.zeros((h, w), dtype=np.int8)
+    shaded[1:] += on[:-1]
+    shaded[:, 1:] += 2 * on[:, :-1]
+    shaded[1:, 1:] += 4 * on[:-1, :-1]
+    grounds = shadow_tiles(s) * fabric_tile(s)
+
     out = np.empty((h * s, w * s, 3), dtype=np.uint8)
     for top in range(0, h, BAND_ROWS):
-        band = grid[top : top + BAND_ROWS]
-        rows = band.shape[0]
-        stitched = np.repeat(np.repeat(band >= 0, s, axis=0), s, axis=1)[..., np.newaxis]
-        thread = np.repeat(np.repeat(colours[np.maximum(band, 0)], s, axis=0), s, axis=1)
-        c = np.tile(cover, (rows, w))[..., np.newaxis] * stitched
-        shade = np.tile(light, (rows, w))[..., np.newaxis]
-        pixels = np.tile(ground, (rows, w, 1)) * (1 - c) + thread * shade * c
-        out[top * s : (top + rows) * s] = np.clip(pixels, 0, 255).astype(np.uint8)
+        rows = slice(top, top + BAND_ROWS)
+        ground = _spread(grounds, shaded[rows]) * _cells(fabric_light[rows], s)
+        c = (_spread(covers, tension[rows]) * _cells(on[rows], s))[..., np.newaxis]
+        shade = _spread(lights, tension[rows]) * _cells(thread_light[rows], s)
+        thread = _cells(colours[np.maximum(grid[rows], 0)], s)
+        pixels = ground[..., np.newaxis] * fabric * (1 - c) + thread * shade[..., np.newaxis] * c
+        out[top * s : (top + BAND_ROWS) * s] = np.clip(pixels, 0, 255).astype(np.uint8)
 
     def colour(t: int) -> NDArray[np.float32] | None:
         return colours[t] if 0 <= t < n else None
@@ -180,7 +256,8 @@ def render_realistic(
         if rgb is None or not (0 <= st.x < pattern.width and 0 <= st.y < pattern.height):
             continue
         tile = stitch_tile(s, kind, direction, corner, st.strands or pattern.strands.partial)
-        _blend(out, (st.y + margin) * s, (st.x + margin) * s, tile, rgb)
+        y, x = st.y + margin, st.x + margin
+        _blend(out, y * s, x * s, tile, rgb * thread_light[y, x])
 
     for line in pattern.back:
         rgb = colour(line.t)
@@ -206,6 +283,13 @@ def render_realistic(
         light_k = (1.18 - 0.42 * np.clip(glint, 0, 1.4)).astype(np.float32)
         _blend(out, y0, x0, (cover_k, light_k), rgb)
     return out
+
+
+def jpeg_bytes(rgb: NDArray[np.uint8], quality: int = 88) -> bytes:
+    """Smaller than a PNG by far: thread has too much texture to pack well losslessly."""
+    buf = io.BytesIO()
+    Image.fromarray(rgb, mode="RGB").save(buf, "JPEG", quality=quality, subsampling=0)
+    return buf.getvalue()
 
 
 def png_bytes(rgb: NDArray[np.uint8]) -> bytes:

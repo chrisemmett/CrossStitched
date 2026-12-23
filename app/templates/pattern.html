@@ -24,14 +24,23 @@
           <button type="button" data-view-button="realistic" aria-pressed="false">Stitched</button>
         </div>{% endif %}
         <span class="stage-note">{{ pattern.width }} × {{ pattern.height }} stitches</span>
+        <span class="zoom-buttons" data-show-for="realistic" role="group" aria-label="Zoom">
+          <button type="button" class="button secondary" data-zoom-out aria-label="Zoom out" disabled>−</button>
+          <button type="button" class="button secondary" data-zoom-in aria-label="Zoom in">+</button>
+          <button type="button" class="button secondary" data-zoom-fit disabled>Whole piece</button>
+        </span>
       </div>
       <div class="stage-canvas">
         <div class="frame" style="--ratio: {{ pattern.width / pattern.height }}">
           {# The thumbnail is the photo as cropped, so it lines up with the pattern. #}
           {% if has_picture %}<img class="frame-original" src="/patterns/{{ id }}/thumbnail?v={{ pattern.modified | urlencode }}" alt="The picture this pattern was made from" draggable="false">{% endif %}
           <img class="frame-preview stitch-image" src="{{ image }}" alt="{{ pattern.name }}, {{ pattern.width }} by {{ pattern.height }} stitches">
-          {# Drawn as thread on fabric; fetched the first time it is asked for. #}
-          <img class="frame-realistic" data-for-view="realistic" data-src="/patterns/{{ id }}/stitched.png?v={{ pattern.modified | urlencode }}" alt="{{ pattern.name }} as it will look stitched">
+          {# Drawn as thread on fabric, with bare cloth all round; fetched the first time it is asked for. #}
+          <div class="frame-realistic">
+            <div class="cloth {{ 'cloth-wide' if cloth_width >= cloth_height else 'cloth-tall' }}" data-zoom data-stitches="{{ cloth_width }}" tabindex="0" style="--cloth-ratio: {{ cloth_width / cloth_height }}">
+              <img data-for-view="realistic" data-src="/patterns/{{ id }}/stitched.jpg?v={{ pattern.modified | urlencode }}" data-detail-src="/patterns/{{ id }}/stitched.jpg?detail=true&amp;v={{ pattern.modified | urlencode }}" alt="{{ pattern.name }} as it will look stitched" draggable="false">
+            </div>
+          </div>
         </div>
       </div>
     </figure>

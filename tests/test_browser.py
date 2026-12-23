@@ -345,3 +345,33 @@ def test_stitch_mode_reloads_when_the_pattern_changed_elsewhere(
     click_cell(page, "crossStitchedStitch", 0.5, 2.5)
     wait_saved(page)
     assert stored(pattern_url)["progress"]["full"] == [8]
+
+
+def test_stitched_picture_zooms_in_and_fetches_the_detail(page: Any, pattern_url: str) -> None:
+    page.goto(pattern_url.replace("/api/patterns/", "/patterns/"))
+    assert page.evaluate(
+        """() => {
+            const { zoomAbout, keepInside } = window.CrossStitchedStage;
+            const box = { width: 400, height: 300 };
+            const view = zoomAbout({ zoom: 1, x: 0, y: 0, most: 8 }, box, 2, 100, 60);
+            const far = keepInside({ zoom: 2, x: -900, y: 50, most: 8 }, box);
+            // The point under the pointer stays put; the picture never leaves its box.
+            return [view.zoom, view.x, view.y, far.x, far.y, zoomAbout(view, box, 99, 0, 0).zoom];
+        }"""
+    ) == [2, -100, -60, -400, 0, 8]
+
+    page.click('[data-view-button="realistic"]')
+    cloth = page.locator("[data-zoom]")
+    picture = cloth.locator("img")
+    page.wait_for_function("document.querySelector('[data-zoom] img').naturalWidth > 0")
+    assert "detail" not in picture.get_attribute("src")
+    assert page.locator("[data-zoom-out]").is_disabled()
+
+    cloth.click(position={"x": 30, "y": 30})
+    assert cloth.get_attribute("data-zoom-level") == "2"
+    page.wait_for_function("document.querySelector('[data-zoom] img').src.includes('detail=true')")
+    page.keyboard.press("0")
+    assert cloth.get_attribute("data-zoom-level") == "1"
+    page.click("[data-zoom-in]")
+    page.click("[data-zoom-fit]")
+    assert cloth.get_attribute("data-zoom-level") == "1"
