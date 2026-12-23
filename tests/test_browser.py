@@ -380,3 +380,23 @@ def test_stitched_picture_zooms_in_and_fetches_the_detail(page: Any, pattern_url
     page.click("[data-zoom-in]")
     page.click("[data-zoom-fit]")
     assert cloth.get_attribute("data-zoom-level") == "1"
+
+
+def test_the_pattern_page_fits_the_window(page: Any, pattern_url: str) -> None:
+    page.goto(pattern_url.replace("/api/patterns/", "/patterns/"))
+    page.wait_for_selector(".workbench .stage[data-ready]")
+    # Like the editor: only the side panels scroll, never the page.
+    fits = "() => document.documentElement.scrollHeight <= window.innerHeight"
+    assert page.evaluate(fits)
+    key = page.locator(".workbench-result .key-list .swatch-card")
+    assert key.count() == len(stored(pattern_url)["palette"])
+
+    # The Download menu closes on a click elsewhere, and on Escape.
+    menu = page.locator("details[data-page-menu]")
+    menu.locator("summary").click()
+    assert menu.locator("a").first.is_visible()
+    page.click("h1")
+    assert menu.get_attribute("open") is None
+    menu.locator("summary").click()
+    page.keyboard.press("Escape")
+    assert menu.get_attribute("open") is None
