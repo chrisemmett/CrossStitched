@@ -429,6 +429,20 @@
     show();
   }
 
+  // A menu in a page's bar (the pattern page's Download) closes on a click elsewhere or on
+  // Escape. One listener for the document, since htmx swaps pages without reloading this.
+  const openMenus = () => document.querySelectorAll("details[data-page-menu][open]");
+  document.addEventListener("pointerdown", (event) => {
+    for (const menu of openMenus()) if (!menu.contains(event.target)) menu.open = false;
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    for (const menu of openMenus()) {
+      menu.open = false;
+      menu.querySelector("summary").focus();
+    }
+  });
+
   setUpAll(document);
   document.addEventListener("htmx:load", (event) => setUpAll(event.detail.elt.parentElement ?? document));
 })();

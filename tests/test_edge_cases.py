@@ -41,7 +41,7 @@ def test_near_identical_threads_are_both_usable_and_both_in_the_key(client: Test
     r = client.patch(f"/api/patterns/{pattern_id}", json={"full": full})
     assert r.status_code == 200, r.text
     page = client.get(f"/patterns/{pattern_id}").text
-    assert "<td>blanc</td>" in page and "<td>3865</td>" in page
+    assert "</span>blanc</span>" in page and "</span>3865</span>" in page
     symbols = [t["symbol"] for t in doc["palette"]]
     assert len(set(symbols)) == 3
 

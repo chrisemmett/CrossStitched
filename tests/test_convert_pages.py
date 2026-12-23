@@ -276,7 +276,7 @@ def test_pattern_page_flags_threads_she_may_run_short_of(client: TestClient) -> 
     # 321 covers about 100 × 100 = 10,000 stitches: 7 skeins at 1,600 each, against 0.5.
     assert "You may not have enough of 1 thread" in page
     assert "DMC 321" in page
-    assert 'class="short"' in page
+    assert 'class="swatch-card short"' in page
     assert "Quantity not set" in page  # 820, quantity blank: never flagged
 
 

@@ -1113,16 +1113,11 @@ fieldset.field {
 
 /* Tables */
 
-.overrides,
-.key {
+.overrides {
   border-collapse: separate;
   border-spacing: 0;
   width: 100%;
-  background: transparent;
   font-size: 0.94rem;
-}
-
-.overrides {
   background: rgb(255 252 247 / 55%);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -1130,16 +1125,13 @@ fieldset.field {
 }
 
 .overrides th,
-.overrides td,
-.key th,
-.key td {
+.overrides td {
   text-align: left;
   padding: 0.55rem 0.9rem;
   border-bottom: 1px solid var(--line);
 }
 
-.overrides thead th,
-.key thead th {
+.overrides thead th {
   background: rgb(255 255 255 / 35%);
   font-size: 0.78rem;
   font-weight: 600;
@@ -1148,13 +1140,11 @@ fieldset.field {
   color: var(--muted);
 }
 
-.overrides tbody tr:last-child td,
-.key tbody tr:last-child td {
+.overrides tbody tr:last-child td {
   border-bottom: 0;
 }
 
-.overrides tbody tr:hover,
-.key tbody tr:hover {
+.overrides tbody tr:hover {
   background: rgb(255 255 255 / 40%);
 }
 
@@ -1166,29 +1156,6 @@ fieldset.field {
 
 .overrides form {
   margin: 0;
-}
-
-.key .num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.key .symbol {
-  font-size: 1.15rem;
-  text-align: center;
-  width: 3rem;
-}
-
-.key tr.short,
-.key tr.short:hover {
-  background: var(--warn-soft);
-}
-
-.key tfoot td {
-  font-weight: 700;
-  border-top: 1px solid var(--line-strong);
-  border-bottom: 0;
-  background: rgb(255 255 255 / 35%);
 }
 
 .table-wrap {
@@ -1589,55 +1556,6 @@ fieldset.field {
   border: 1px solid var(--line);
 }
 
-/* Studio: the shared layout of the new pattern and pattern pages. The
-   picture stage sits in the same place, at the same size, on both, with the
-   settings or print options beside it, so the preview turns into the pattern
-   without moving. */
-
-.studio {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 21rem;
-  grid-template-areas: "main aside";
-  gap: 1.5rem;
-  align-items: start;
-  margin-top: 0.5rem;
-}
-
-.studio-main {
-  grid-area: main;
-  min-width: 0;
-}
-
-.studio-aside,
-.studio-aside.panel {
-  grid-area: aside;
-  margin: 0;
-  position: sticky;
-  top: calc(var(--header-h) + var(--header-gap) * 2);
-}
-
-.studio-aside input:not([type="checkbox"], [type="radio"], [type="hidden"]),
-.studio-aside select {
-  width: 100%;
-}
-
-.studio-aside .range-row input[type="number"] {
-  width: 4.75rem;
-  flex: none;
-  min-height: 2.4rem;
-  padding: 0 0.5rem;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.studio-main > .facts {
-  margin-top: 1.25rem;
-}
-
-.studio-main h2 {
-  margin-top: 1.75rem;
-}
-
 .aside-warning {
   margin: 0.9rem 0 0;
   font-size: 0.88rem;
@@ -1651,17 +1569,6 @@ fieldset.field {
   margin: 1rem 0 0;
   padding-top: 0.9rem;
   border-top: 1px solid var(--line);
-}
-
-@media (width < 56rem) {
-  .studio {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "main" "aside";
-  }
-
-  .studio-aside {
-    position: static;
-  }
 }
 
 /* Both pages open with a kicker (steps or an eyebrow) of the same height,
@@ -2155,7 +2062,7 @@ main > .eyebrow:first-child {
   gap: 0.5rem 1rem;
 }
 
-.studio-main .progress-card h2 {
+.progress-card h2 {
   margin: 0;
   font-size: 1.15rem;
 }
@@ -3505,6 +3412,8 @@ body:has(:is(.editor-page, .stitch-page)) :is(.site-header, .editor-page *, .sti
 
 .workbench-settings,
 .workbench-result {
+  /* Positioned, so text hidden for screen readers scrolls with its panel, not the page. */
+  position: relative;
   min-width: 0;
   padding: 1rem 1.15rem 1.15rem;
   border-radius: var(--radius-lg);
@@ -3720,6 +3629,158 @@ body:has(:is(.editor-page, .stitch-page)) :is(.site-header, .editor-page *, .sti
 
   .workbench-result .swatches {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The pattern page in the same layout: printing on the left, progress and the key on the right. */
+
+.pattern-page .workbench-bar .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.pattern-page .workbench-bar .actions form {
+  margin: 0;
+}
+
+.pattern-page .bar-menu summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  padding: 0 1.1rem;
+  border-color: var(--line-strong);
+  font-size: inherit;
+}
+
+/* Where the actions wrap under the title, the menu opens from its left edge to stay on screen. */
+@media (width < 62rem) {
+  .pattern-page .bar-menu-items {
+    left: 0;
+    right: auto;
+  }
+}
+
+.pattern-page .chart-form {
+  display: grid;
+  gap: 0.7rem;
+  margin-bottom: 0.7rem;
+}
+
+.pattern-page .chart-form fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+
+.pattern-page .chart-form legend {
+  margin-bottom: 0.1rem;
+  font-size: 0.72rem;
+}
+
+.pattern-page .chart-form button {
+  justify-self: start;
+}
+
+.pattern-page .credits {
+  margin-top: 0.6rem;
+}
+
+.pattern-page .credits summary {
+  padding: 0.45rem 0;
+  font-size: 0.92rem;
+}
+
+.workbench-result .progress-card {
+  margin: 0 0 0.8rem;
+  padding: 0.75rem 0.85rem;
+}
+
+.workbench-result .progress-card progress {
+  margin: 0.55rem 0 0.35rem;
+}
+
+.workbench-result .progress-card .progress-line,
+.workbench-result .progress-card .hint {
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.workbench-result .progress-card .hint {
+  margin-top: 0.4rem;
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.workbench-result .progress-card .facts {
+  margin: 0.6rem 0 0;
+}
+
+.workbench-result .notice .problems {
+  margin: 0.3rem 0 0;
+  padding-left: 1.1rem;
+}
+
+/* The key: one thread to a line, with its symbol, how much it takes and how much is owned. */
+.workbench-result .key-list .swatch-card {
+  grid-template-columns: 1.9rem 1.3rem minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto;
+}
+
+.workbench-result .key-list .swatch {
+  grid-row: 1 / span 3;
+}
+
+.key-list .symbol {
+  grid-row: 1 / span 3;
+  font-size: 1.1rem;
+  text-align: center;
+}
+
+.workbench-result .key-list .dmc {
+  grid-column: 3;
+}
+
+.workbench-result .key-list .qty {
+  grid-column: 4;
+}
+
+.workbench-result .key-list .name {
+  grid-column: 3 / -1;
+}
+
+.key-list .have {
+  grid-column: 3 / -1;
+  grid-row: 3;
+  font-size: 0.82rem;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.key-list .short {
+  background: var(--warn-soft);
+}
+
+.workbench-result .key-total {
+  display: flex;
+  justify-content: space-between;
+  margin: 0.6rem 0 0.4rem;
+  padding: 0.5rem 0.65rem 0;
+  border-top: 1px solid var(--line-strong);
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.workbench-result > .hint {
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+@media (width >= 62rem) and (height >= 36rem) {
+  .pattern-page .workbench {
+    grid-template-columns: 17rem minmax(0, 1fr) 21rem;
   }
 }
 
