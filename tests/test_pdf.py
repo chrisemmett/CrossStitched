@@ -18,6 +18,7 @@ from app.export.pdf import (
     PdfOptions,
     cells_per_page,
     chart_pdf,
+    crosshair_centres,
     key_entries,
     page_count,
     tiles,
@@ -265,3 +266,19 @@ def test_chart_marks_the_centre() -> None:
     assert b"Arrows on the edges" in text
     # One chart page, so one dashed centre line each way, drawn in one dash setting.
     assert len(re.findall(rb"\[2\.2 1\.6\] 0 d", text)) == 1
+
+
+def test_chart_marks_the_fives_with_crosshairs(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Counted across the whole pattern, so the second page marks column 65, not five in from its own edge.
+    [first, second] = tiles(70, 20, PdfOptions())
+    assert crosshair_centres(first) == [(x, y) for y in (5, 15) for x in (5, 15, 25, 35, 45, 55)]
+    assert crosshair_centres(second) == [(65 - second.x0, y) for y in (5, 15)]
+
+    def lines(pdf: bytes) -> int:
+        return len(re.findall(rb" l\b", all_text(pdf)))
+
+    p = make_pattern(30, 20, 3)
+    with_marks = lines(chart_pdf(p))
+    monkeypatch.setattr("app.export.pdf.crosshair_centres", lambda t: [])
+    # Three across and two down, two lines each.
+    assert with_marks - lines(chart_pdf(p)) == 12

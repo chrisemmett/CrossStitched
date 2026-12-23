@@ -41,6 +41,7 @@ MARGIN = 8.0
 HEADER = 9.0
 FOOTER = 5.0
 GUTTER = 5.0  # room for row and column numbers on each side
+CROSSHAIR_ARM = 2  # cells each way from the middle of a ten by ten block
 PT_PER_MM = mm  # ReportLab's mm is points per millimetre
 
 
@@ -111,6 +112,18 @@ def tiles(width: int, height: int, options: PdfOptions) -> list[Tile]:
         for x0, x1, ox in _spans(width, across):
             out.append(Tile(len(out) + 1, x0, x1, y0, y1, ox, oy))
     return out
+
+
+def crosshair_centres(t: Tile) -> list[tuple[int, int]]:
+    """Grid corners on this page, as (column, row) from its top left, where the fifth lines of
+    the whole pattern cross: the middle of each ten by ten block."""
+    return [
+        (i, j)
+        for j in range(t.y1 - t.y0 + 1)
+        if (t.y0 + j) % 10 == 5
+        for i in range(t.x1 - t.x0 + 1)
+        if (t.x0 + i) % 10 == 5
+    ]
 
 
 @dataclass(frozen=True, slots=True)
@@ -532,6 +545,16 @@ class ChartWriter:
             if (t.y0 + j) % 10 == 0 or j in (0, rows):
                 y = (gy - j * cell) * mm
                 c.line(left, y, right, y)
+
+        # Fives: a crosshair where the fifth lines cross, in the middle of each block of ten.
+        for i, j in crosshair_centres(t):
+            x, y = (gx + i * cell) * mm, (gy - j * cell) * mm
+            x0 = (gx + max(i - CROSSHAIR_ARM, 0) * cell) * mm
+            x1 = (gx + min(i + CROSSHAIR_ARM, cols) * cell) * mm
+            y0 = (gy - max(j - CROSSHAIR_ARM, 0) * cell) * mm
+            y1 = (gy - min(j + CROSSHAIR_ARM, rows) * cell) * mm
+            c.line(x0, y, x1, y)
+            c.line(x, y0, x, y1)
 
         self.centre_marks(t, gx, gy)
 
