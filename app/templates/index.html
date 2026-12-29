@@ -37,7 +37,7 @@
   {% set s = p.summary %}
   <li class="pattern-card">
     <a class="pattern-thumb" href="/patterns/{{ p.id }}/edit" hx-boost="false" tabindex="-1" aria-hidden="true">
-      {% if s.thumbnail %}<img src="/patterns/{{ p.id }}/thumbnail?v={{ p.modified | urlencode }}" alt="" loading="lazy">{% endif %}
+      <img src="/patterns/{{ p.id }}/card.jpg?v={{ p.modified | urlencode }}" alt="" loading="lazy">
     </a>
     <div class="pattern-info">
       <a class="pattern-name" href="/patterns/{{ p.id }}/edit" hx-boost="false">{{ p.name }}</a>
