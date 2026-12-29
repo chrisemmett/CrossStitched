@@ -42,6 +42,43 @@
   [("shape", "Shapes", "U")],
   [("done", "Stitched", "D")],
 ] %}
+{# For the help. The tools' own letters come from tool_buttons. #}
+{% set shortcuts = [
+  ("Selections", [
+    (["Shift + drag"], "Add to the selection"),
+    (["Alt + drag"], "Take away from the selection"),
+    (["Arrow keys"], "Nudge it (Shift: 10 squares)"),
+    (["R", "Shift + R"], "Rotate it either way"),
+    (["Enter"], "Place what's being moved or pasted"),
+    (["H", "V"], "Flip what's being moved or pasted"),
+    (["Delete"], "Delete the stitches inside"),
+    (["Esc"], "Deselect, or put a move back"),
+    (["Ctrl + A"], "Select everything"),
+    (["Ctrl + C", "Ctrl + X", "Ctrl + V"], "Copy, cut, paste"),
+  ]),
+  ("Backstitch", [
+    (["Enter", "Right-click"], "Finish the line"),
+    (["Backspace"], "Take back the last point"),
+    (["Esc"], "Cancel the line"),
+    (["B"], "Switch between Draw and Edit"),
+    (["Delete"], "In Edit, delete the picked point or line"),
+  ]),
+  ("Painting", [
+    (["Shift + click"], "Paint or erase a straight line from the last square"),
+    (["Alt + click"], "Pick up a colour"),
+    (["1", "2", "3"], "Brush size"),
+    (["M"], "Change the mirror"),
+  ]),
+  ("Everywhere", [
+    (["Ctrl + Z", "Ctrl + Y"], "Undo, redo"),
+    (["Ctrl + S"], "Save now"),
+    (["Space + drag"], "Move around"),
+    (["+", "−", "0"], "Zoom in, zoom out, fit to screen"),
+    (["G"], "Show or hide gridlines"),
+  ] + ([(["Hold C"], "See the photo")] if has_picture else []) + [
+    (["?"], "This help"),
+  ]),
+] %}
 {% macro icon(path) %}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ path }}"/></svg>{% endmacro %}
 {% block content %}
 <div class="editor" data-editor data-pattern-url="/api/patterns/{{ id }}">
@@ -158,8 +195,8 @@
       <label data-for="shape" class="choice"><input type="checkbox" data-control="shape-fill"> Filled</label>
       <span data-for="shape" class="muted"><span class="for-pointer">Drag from one end to the other; Shift keeps it straight or square. The brush size sets the line width.</span><span class="for-touch">Drag from one end to the other.</span></span>
       <label data-for="wand" class="choice"><input type="checkbox" data-control="wand-everywhere"> Same colour everywhere</label>
-      <span data-for="wand" class="muted">Click a colour to select the squares of it that touch; Shift and click to add.</span>
-      <span data-for="lasso" class="muted">Draw round the squares to select; Shift and draw to add. Drag a selection to move it.</span>
+      <span data-for="wand" class="muted">Click a colour to select the squares of it that touch.<span class="for-pointer"> Shift and click adds, Alt and click takes away.</span></span>
+      <span data-for="lasso" class="muted">Draw round the squares to select. <span class="for-pointer">Shift and draw adds, Alt and draw takes away. </span>Drag a selection to move it<span class="for-pointer">, or nudge it with the arrow keys</span>.</span>
       <span data-for="hand" class="muted"><span class="for-pointer">Drag to move around the pattern. With any other tool, hold Space and drag.</span><span class="for-touch">Drag to move around the pattern.</span></span>
       <button type="button" data-for="stamp" class="secondary" data-control="stamp-source" aria-pressed="false">Set source</button>
       <span data-for="stamp" class="muted"><span class="for-pointer">Alt and click where to copy from, then paint somewhere else.</span><span class="for-touch">Tap Set source, tap where to copy from, then paint somewhere else.</span></span>
@@ -188,7 +225,7 @@
         <button type="button" class="secondary" data-back-mode="draw" aria-pressed="true" title="Draw new lines (B switches)">Draw</button>
         <button type="button" class="secondary" data-back-mode="edit" aria-pressed="false" title="Change or delete lines (B switches)">Edit</button>
       </span>
-      <span data-back-for="draw" class="muted"><span class="for-pointer">Click point to point. Click the last point again, double-click or press Enter to finish.</span><span class="for-touch">Tap point to point, then Finish line.</span></span>
+      <span data-back-for="draw" class="muted"><span class="for-pointer">Click point to point. Right-click, double-click or press Enter to finish. Backspace takes back the last point; Esc cancels the line.</span><span class="for-touch">Tap point to point, then Finish line.</span></span>
       <button type="button" data-back-for="draw" class="secondary" data-control="finish-line" disabled>Finish line</button>
       <span data-back-for="edit" class="muted"><span class="for-pointer">Click a line to select it. Drag a point to move it, a small dot to bend the line there, or the line itself to move it all.</span><span class="for-touch">Tap a line to select it. Drag a point to move it, a small dot to bend the line there, or the line itself to move it all.</span></span>
       <button type="button" data-back-for="edit" class="secondary" data-control="back-delete-line" title="Delete the line (Delete)" disabled>Delete line</button>
@@ -309,11 +346,13 @@
   </dialog>
   <dialog class="editor-dialog help-dialog" data-dialog="help" aria-labelledby="help-dialog-title">
     <form method="dialog">
-      <h2 id="help-dialog-title">Using the editor</h2>
+      {# Focused, or the Close button would be, and the help would open at its end. #}
+      <h2 id="help-dialog-title" tabindex="-1" autofocus>Using the editor</h2>
       <ul class="for-touch">
         <li>Two fingers to move around, pinch to zoom.</li>
         <li>Press and hold a tool with a corner mark for the others behind it, such as Lasso behind Select.</li>
         <li>With Select, drag to select and drag a selection to move it. Lasso selects whatever you draw round.</li>
+        <li>Tap elsewhere with Select to deselect. While something is selected, Paint, Erase, Fill, Shapes and Stamp only change what's inside it.</li>
         <li>Hand moves around with one finger.</li>
         <li>Stamp paints a copy of another part of the pattern: Set source, tap the part to copy, then paint.</li>
         <li>Backstitch has an Edit mode: tap a line to move, bend, recolour or delete it.</li>
@@ -323,7 +362,8 @@
       <ul class="for-pointer">
         <li>Space and drag, or two fingers, to move around. Ctrl and scroll, or pinch, to zoom.</li>
         <li>Press and hold (or right-click) a tool with a corner mark for the others behind it, such as Lasso behind Select. From the keyboard: Alt and the down arrow.</li>
-        <li>With Select (S), drag to select, Shift and drag to add, drag a selection to move it; R rotates it.</li>
+        <li>With Select (S), drag to select, and click elsewhere to deselect. Drag a selection to move it, or nudge it with the arrow keys.</li>
+        <li>While something is selected, Paint, Erase, Fill, Shapes and Stamp only change what's inside it. Esc deselects.</li>
         <li>Lasso (L) selects whatever you draw round. Invert, Grow and Shrink change a selection; Outline backstitches round it.</li>
         <li>Stamp (O): Alt and click where to copy from, then paint somewhere else.</li>
         <li>Gradient (J): pick two threads one after the other, then drag across a selection or an area of one colour.</li>
@@ -334,6 +374,25 @@
         <li>Without a mouse: click or Tab to the pattern, move with the arrow keys (Shift for 10) and press Enter to use the tool.</li>
         <li>Press ? to open this help again.</li>
       </ul>
+      <div class="for-pointer">
+        <h3>Keyboard shortcuts</h3>
+        <table class="shortcuts">
+          {% for heading, rows in shortcuts %}
+          <tbody>
+            <tr><th colspan="2" scope="rowgroup">{{ heading }}</th></tr>
+            {% for keys, what in rows %}
+            <tr><td>{% for key in keys %}<kbd>{{ key }}</kbd>{% if not loop.last %} {% endif %}{% endfor %}</td><td>{{ what }}</td></tr>
+            {% endfor %}
+          </tbody>
+          {% endfor %}
+          <tbody>
+            <tr><th colspan="2" scope="rowgroup">Tools</th></tr>
+            {% for tools in tool_buttons %}{% for id_, label, key in tools %}
+            <tr><td><kbd>{{ key }}</kbd></td><td>{{ label }}</td></tr>
+            {% endfor %}{% endfor %}
+          </tbody>
+        </table>
+      </div>
       <div class="dialog-footer"><button type="submit" class="secondary">Close</button></div>
     </form>
   </dialog>

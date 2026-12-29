@@ -2585,6 +2585,46 @@ main.editor-page {
   margin-top: 0.4rem;
 }
 
+.help-dialog h2:focus {
+  outline: none;
+}
+
+.help-dialog h3 {
+  margin: 1.2rem 0 0;
+  font-size: 1.05rem;
+}
+
+.shortcuts {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.shortcuts th {
+  padding: 0.8rem 0 0.25rem;
+  text-align: left;
+}
+
+.shortcuts td {
+  padding: 0.25rem 0;
+  border-top: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.shortcuts td:first-child {
+  width: 42%;
+  padding-right: 0.75rem;
+}
+
+.shortcuts kbd {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  font: inherit;
+  white-space: nowrap;
+}
+
 /* Over the pattern, so a message never moves it. */
 .editor-message {
   position: absolute;
