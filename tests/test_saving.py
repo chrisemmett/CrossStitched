@@ -53,7 +53,8 @@ def test_list_api_gives_summaries(client: TestClient, pattern_id: int) -> None:
 def test_home_lists_patterns_with_actions(client: TestClient, pattern_id: int) -> None:
     html = client.get("/").text
     assert f'href="/patterns/{pattern_id}/edit"' in html
-    assert f"/patterns/{pattern_id}/thumbnail" in html
+    assert f"/patterns/{pattern_id}/card.jpg?v=" in html
+    assert "/thumbnail" not in html  # the stitched design, not the photo
     assert f'action="/patterns/{pattern_id}/rename"' in html
     assert f'action="/patterns/{pattern_id}/duplicate"' in html
     assert f'action="/patterns/{pattern_id}/delete"' in html
@@ -68,6 +69,25 @@ def test_thumbnail_is_served_as_an_image(client: TestClient, pattern_id: int) ->
     assert r.headers["content-type"].startswith("image/")
     Image.open(io.BytesIO(r.content)).verify()
     assert client.get("/patterns/999/thumbnail").status_code == 404
+
+
+def test_card_picture_shows_the_stitched_design(client: TestClient, pattern_id: int) -> None:
+    def card() -> Image.Image:
+        r = client.get(f"/patterns/{pattern_id}/card.jpg")
+        assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+        return Image.open(io.BytesIO(r.content)).convert("RGB")
+
+    before = card()
+    assert max(before.size) <= 800
+    doc = current(client, pattern_id)
+    # Unpick every stitch: the photo is unchanged, but the card is now bare fabric.
+    doc["stitches"]["full"] = [-1] * len(doc["stitches"]["full"])
+    r = client.put(f"/api/patterns/{pattern_id}", json=doc)
+    assert r.status_code == 200, r.text
+    after = card()
+    assert after.size == before.size
+    assert after.tobytes() != before.tobytes()
+    assert client.get("/patterns/999/card.jpg").status_code == 404
 
 
 def test_summary_is_filled_in_for_patterns_saved_before_it_existed(

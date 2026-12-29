@@ -1305,6 +1305,7 @@ fieldset.field {
 
 .pattern-thumb {
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr); /* so a tall picture shrinks to fit */
   place-items: center;
   aspect-ratio: 4 / 3;
   margin: 0.5rem 0.5rem 0;
@@ -1322,7 +1323,6 @@ fieldset.field {
 .pattern-thumb img {
   max-width: 100%;
   max-height: 100%;
-  image-rendering: pixelated;
   border-radius: 3px;
   box-shadow: 0 3px 14px rgb(58 30 12 / 22%);
   transition: transform 0.4s var(--ease-journey);

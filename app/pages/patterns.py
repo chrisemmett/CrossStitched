@@ -8,6 +8,7 @@ import numpy as np
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from numpy.typing import NDArray
+from PIL import Image
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from app import db, store
@@ -95,6 +96,7 @@ def pattern_page(request: Request, conn: Conn, pattern_id: int) -> HTMLResponse:
 
 VIEW_SIDE = 1600  # the stitched picture on the pattern's page, pixels on its long edge
 DETAIL_SIDE = 3200  # and the one fetched to zoom in on
+CARD_SIDE = 800  # the small one on the home page's cards, sharp on a high-density screen
 
 
 def _stitched(pattern: Pattern, max_side: int) -> NDArray[np.uint8]:
@@ -110,6 +112,16 @@ def stitched_view(conn: Conn, pattern_id: int, detail: bool = False) -> Response
     data = jpeg_bytes(_stitched(pattern, DETAIL_SIDE if detail else VIEW_SIDE))
     headers = {"Cache-Control": "private, max-age=3600"}  # the page's link changes on save
     return Response(data, media_type="image/jpeg", headers=headers)
+
+
+@router.get("/patterns/{pattern_id}/card.jpg")
+def card_picture(conn: Conn, pattern_id: int) -> Response:
+    """The stitched picture again, small, for the pattern's card on the home page."""
+    pattern = load_pattern(conn, pattern_id)
+    headers = {"Cache-Control": "private, max-age=3600"}  # the card's link changes on save
+    picture = Image.fromarray(_stitched(pattern, CARD_SIDE), mode="RGB")
+    picture.thumbnail((CARD_SIDE, CARD_SIDE))  # a very big pattern is drawn larger than asked
+    return Response(jpeg_bytes(np.asarray(picture)), media_type="image/jpeg", headers=headers)
 
 
 @router.get("/patterns/{pattern_id}/stitched.png")
