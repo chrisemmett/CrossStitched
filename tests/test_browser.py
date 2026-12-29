@@ -237,6 +237,257 @@ def test_editor_cannot_paint_outside_the_grid(page: Any, editor_url: str) -> Non
     assert page.evaluate("window.crossStitchedEditor.edits") == 0
 
 
+# The editor's tools, on the 6 × 5 grid. Its first row is [0, 0, 1, -1, -1, -1].
+
+
+def editor(page: Any, expression: str) -> Any:
+    """Evaluate `expression` with `e` as the open editor."""
+    return page.evaluate(f"() => {{ const e = window.crossStitchedEditor; return {expression}; }}")
+
+
+def at(page: Any, x: float, y: float) -> tuple[float, float]:
+    """Where a point of the grid, in squares, is on screen."""
+    left, top = editor(
+        page,
+        f"""(() => {{
+            const box = e.canvas.getBoundingClientRect();
+            return [box.left + e.ox + {x} * e.cellCss(), box.top + e.oy + {y} * e.cellCss()];
+        }})()""",
+    )
+    return left, top
+
+
+def click(page: Any, x: float, y: float, key: str | None = None, button: str = "left") -> None:
+    if key:
+        page.keyboard.down(key)
+    page.mouse.click(*at(page, x, y), button=button)
+    if key:
+        page.keyboard.up(key)
+
+
+def drag(
+    page: Any, start: tuple[float, float], end: tuple[float, float], key: str | None = None
+) -> None:
+    if key:
+        page.keyboard.down(key)
+    page.mouse.move(*at(page, *start))
+    page.mouse.down()
+    page.mouse.move(*at(page, *end), steps=4)
+    page.mouse.up()
+    if key:
+        page.keyboard.up(key)
+
+
+def cells(page: Any) -> list[int]:
+    return editor(page, "Array.from(e.cells)")
+
+
+def selected(page: Any) -> list[int]:
+    """The selected squares' indices."""
+    return editor(page, "e.selection ? [...e.selection.keys()].filter((i) => e.selection[i]) : []")
+
+
+def message(page: Any) -> str:
+    return editor(page, "e.messageEl.textContent")
+
+
+def test_a_dropdown_used_with_the_mouse_gives_the_keyboard_back(page: Any, editor_url: str) -> None:
+    open_editor(page, editor_url)
+    mirror = page.locator("[data-control=mirror]")
+    mirror.dispatch_event("pointerdown")
+    mirror.select_option("x")
+    page.keyboard.press("e")
+    assert editor(page, "[e.mirror, e.tool]") == ["x", "erase"]
+
+    # From the keyboard it stays put, so the arrows can go on through the choices.
+    mirror.focus()
+    page.keyboard.press("ArrowDown")
+    assert page.evaluate("document.activeElement.dataset.control") == "mirror"
+
+
+@pytest.mark.parametrize("tool", ["select", "lasso"])
+def test_a_click_deselects_and_modifiers_add_and_take_away(
+    page: Any, editor_url: str, tool: str
+) -> None:
+    open_editor(page, editor_url)
+    editor(page, f"e.setTool('{tool}')")
+    if tool == "select":
+        drag(page, (0.5, 0.5), (2.5, 1.5))
+    else:
+        editor(page, "e.selectRect(0, 0, 3, 2)")
+    assert selected(page) == [0, 1, 2, 6, 7, 8]
+    drag(page, (2.5, 0.5), (2.5, 1.5), "Alt")
+    assert selected(page) == [0, 1, 6, 7]
+    drag(page, (4.5, 0.5), (5.5, 0.5), "Shift")
+    assert selected(page) == [0, 1, 4, 5, 6, 7]
+    click(page, 5.5, 0.5, "Alt")
+    click(page, 3.5, 3.5, "Shift")
+    assert selected(page) == [0, 1, 4, 6, 7, 21]
+
+    click(page, 5.5, 4.5)
+    assert selected(page) == []
+    click(page, 5.5, 4.5)  # with nothing selected, a click still selects nothing
+    assert selected(page) == []
+    assert editor(page, "e.edits") == 0
+
+
+def test_the_wand_adds_takes_away_and_lets_go_outside_the_grid(page: Any, editor_url: str) -> None:
+    open_editor(page, editor_url)
+    editor(page, "e.setTool('wand')")
+    click(page, 0.5, 0.5)
+    assert selected(page) == [0, 1]
+    click(page, 2.5, 0.5, "Shift")
+    assert selected(page) == [0, 1, 2]
+    click(page, 0.5, 0.5, "Alt")
+    assert selected(page) == [2]
+    click(page, 6.5, 0.5)
+    assert selected(page) == []
+
+
+def test_backstitch_lines_finish_step_back_and_cancel(page: Any, editor_url: str) -> None:
+    open_editor(page, editor_url)
+    editor(page, "e.selectRect(0, 0, 2, 2)")  # its Esc and Delete must wait for the line's
+    editor(page, "e.setTool('back')")
+    lines = editor(page, "e.layers.back.length")
+
+    click(page, 1, 4)
+    click(page, 3, 4)
+    page.keyboard.press("Escape")
+    assert editor(page, "[e.line, e.layers.back.length, e.edits]") == [None, lines, 0]
+    assert selected(page) == [0, 1, 6, 7]
+
+    click(page, 1, 4)
+    click(page, 3, 4)
+    click(page, 5, 1)
+    page.keyboard.press("Backspace")
+    click(page, 5, 1, button="right")  # finishes, and adds no point of its own
+    assert editor(page, "e.line") is None
+    assert editor(page, "e.layers.back.at(-1).points") == [[1, 4], [3, 4]]
+    assert editor(page, "e.layers.back.length") == lines + 1
+
+    click(page, 1, 4)
+    page.keyboard.press("Backspace")
+    assert editor(page, "e.line") is None
+    click(page, 2, 3)
+    click(page, 4, 3)
+    page.keyboard.press("Enter")
+    assert editor(page, "e.layers.back.length") == lines + 2
+
+
+def test_painting_keeps_inside_the_selection(page: Any, editor_url: str) -> None:
+    open_editor(page, editor_url)
+    before = cells(page)
+    editor(page, "e.selectRect(3, 3, 5, 5)")
+    editor(page, "e.setTool('paint')")
+    drag(page, (2.5, 3.5), (5.5, 3.5))
+    changed = [i for i, v in enumerate(cells(page)) if v != before[i]]
+    assert changed == [21, 22]
+
+    edits = editor(page, "e.edits")
+    click(page, 5.5, 4.5)
+    assert editor(page, "e.edits") == edits
+    assert "outside the selection" in message(page)
+
+    editor(page, "e.setTool('shape')")
+    drag(page, (0.5, 4.5), (5.5, 4.5))
+    changed = [i for i, v in enumerate(cells(page)) if v != before[i]]
+    assert changed == [21, 22, 27, 28]
+
+    # Erase leaves every kind of stitch outside it alone, and takes those inside.
+    layers = editor(page, "JSON.stringify(e.layers)")
+    editor(page, "e.setTool('erase')")
+    drag(page, (0.5, 0.5), (3.5, 2.5))
+    assert editor(page, "JSON.stringify(e.layers)") == layers
+    editor(page, "e.selectRect(0, 0, 6, 5)")
+    editor(page, "e.setBrush(3)")
+    # One line runs between two rows of squares, one along the grid's edge.
+    editor(
+        page,
+        "e.setLayers(e.withLayers({back: [...e.layers.back, {t: 0, points: [[1, 4], [4, 4]]}]}))",
+    )
+    drag(page, (1.5, 0.5), (4.5, 0.5))
+    drag(page, (1.5, 1.5), (4.5, 1.5))
+    drag(page, (1.5, 3.5), (4.5, 3.5))
+    assert editor(page, "Object.values(e.layers).flat().length") == 0
+
+    # Esc lets go, whatever the tool.
+    page.keyboard.press("Escape")
+    editor(page, "e.setTool('paint')")
+    click(page, 5.5, 4.5)
+    assert editor_cell(page, 29) == editor(page, "e.colour")
+
+
+def test_arrows_nudge_a_selection(page: Any, editor_url: str) -> None:
+    open_editor(page, editor_url)
+    before = cells(page)
+    editor(page, "e.setTool('select')")
+    drag(page, (0.5, 0.5), (1.5, 0.5))
+
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Escape")
+    assert cells(page) == before
+    assert selected(page) == [0, 1]
+
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("Control+z")  # takes back the nudge, and nothing before it
+    assert cells(page) == before
+
+    for key in ["ArrowDown"] * 4 + ["Enter"]:
+        page.keyboard.press(key)
+    assert selected(page) == [24, 25]
+    assert cells(page)[:2] == [-1, -1]
+    assert cells(page)[24:26] == [0, 0]
+    page.keyboard.press("Control+z")
+    assert cells(page) == before
+
+
+@pytest.mark.parametrize("finish", ["click", "tool", "save"])
+def test_a_turned_selection_is_placed_not_lost(page: Any, editor_url: str, finish: str) -> None:
+    open_editor(page, editor_url)
+    editor(page, "e.selectRect(3, 3, 5, 4)")
+    editor(page, "e.setTool('paint')")
+    click(page, 3.5, 3.5)
+    editor(page, "e.setTool('select')")
+    page.keyboard.press("ArrowDown")
+    assert editor_cell(page, 21) == -1  # lifted, not down yet
+    if finish == "click":
+        click(page, 0.5, 0.5)
+    elif finish == "tool":
+        page.locator(".tool[data-tool=paint]").click()
+    else:
+        page.keyboard.press("Control+s")
+    colour = editor(page, "e.colour")
+    assert [editor_cell(page, 21), editor_cell(page, 27)] == [-1, colour]
+    assert editor(page, "e.floating") is None
+    page.wait_for_function(
+        "crossStitchedEditor.edits === crossStitchedEditor.savedEdits", timeout=10_000
+    )
+    assert stored(editor_url)["stitches"]["full"][27] == colour
+
+
+def test_shift_and_click_paints_a_straight_line(page: Any, editor_url: str) -> None:
+    open_editor(page, editor_url)
+    colour = editor(page, "e.colour")
+    click(page, 0.5, 4.5, "Shift")  # nothing to draw from yet: one square
+    assert cells(page)[24:30] == [colour, -1, -1, -1, -1, -1]
+    click(page, 5.5, 4.5, "Shift")
+    assert cells(page)[24:30] == [colour] * 6
+    page.keyboard.press("Control+z")
+    assert cells(page)[24:30] == [colour, -1, -1, -1, -1, -1]
+
+
+def test_help_lists_every_tool_shortcut(page: Any, editor_url: str) -> None:
+    open_editor(page, editor_url)
+    page.keyboard.press("?")
+    table = page.locator("[data-dialog=help] .shortcuts")
+    assert table.is_visible()
+    assert page.locator("[data-dialog=help]").evaluate("el => el.scrollTop") == 0
+    rows = table.locator("tr").all_inner_texts()
+    for tool in page.locator("[data-tool][aria-keyshortcuts]").all():
+        key = tool.get_attribute("aria-keyshortcuts")
+        assert any(row.split()[0] == key for row in rows if row.split()), key
+
+
 # Stitch mode
 
 

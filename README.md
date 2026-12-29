@@ -40,11 +40,11 @@ Then *Create pattern*. The pattern's page has the same *Original* and *Pattern* 
 **The editor.** Pick a tool on the left (each has a one-letter shortcut, shown when you hover) and a thread on the right. A small corner mark means more tools share that button: press and hold it (or right-click) to choose between *Select* and *Lasso*, *Fill* and *Gradient*, or *Half*, *Quarter* and *¾ stitch*. The one you choose stays on the button until you close the tab. A tool's options open beside the pattern, above the threads (on a tablet or phone, floating over its edge), and fold away with a click on their heading.
 
 - *Half*, *Quarter* and *¾ stitch*: click in the corner of the square where the short leg goes. Choose the half stitch direction in the tool's options.
-- *Backstitch*: click from hole to hole; click the last point again, double-click or press Enter to finish the line. Switch to *Edit* in the tool's options (or press B again) to change lines already there: click one to select it, then drag a point to move it, a small dot to bend the line there, or the line itself to move it all. *Delete line*, *Delete point*, *Use current thread* and *Strands* change the selected line; the Delete key removes the picked point, or the line if none is picked.
+- *Backstitch*: click from hole to hole; right-click, double-click, press Enter or click the last point again to finish the line. Backspace takes back the last point, and Esc cancels the line. Switch to *Edit* in the tool's options (or press B again) to change lines already there: click one to select it, then drag a point to move it, a small dot to bend the line there, or the line itself to move it all. *Delete line*, *Delete point*, *Use current thread* and *Strands* change the selected line; the Delete key removes the picked point, or the line if none is picked.
 - *Knot*: click a hole to add a French knot, or click it again to remove it.
-- *Select* (S): drag to select, then copy, cut, delete, flip, rotate (R, or Shift+R the other way) or drag to move. Pasting into another pattern brings its threads along, or swaps in the nearest thread you own.
+- *Select* (S): drag to select, then copy, cut, delete, flip, rotate (R, or Shift+R the other way), drag to move, or nudge with the arrow keys (Enter places it, Esc puts it back). Shift and drag adds to the selection, Alt and drag takes away, and a click elsewhere deselects. While something is selected, *Paint*, *Erase*, *Fill*, *Shapes* and *Stamp* only change what's inside it. Pasting into another pattern brings its threads along, or swaps in the nearest thread you own.
 - *Lasso* (L): draw round the squares to select, whatever the shape. *Invert*, *Grow* and *Shrink* change any selection, and *Outline* backstitches round its edge in the current thread (wand a colour first to outline just that colour).
-- *Wand* (W): click a colour to select the squares of it that touch, or tick *Same colour everywhere* for all of them. Shift and click adds to the selection.
+- *Wand* (W): click a colour to select the squares of it that touch, or tick *Same colour everywhere* for all of them. Shift and click adds to the selection; Alt and click takes away.
 - *Fill* (F): with a selection, the fill stays inside it.
 - *Gradient* (J): pick two threads one after the other, then drag across a selection, or an area of one colour, to blend from the first to the second in a tidy, stitchable pattern. *Swap* turns it round.
 - *Stamp* (O): Alt and click where to copy from (or use *Set source*), then paint somewhere else to copy the full and part stitches there. Every stroke keeps the same distance from the source until you set a new one.
@@ -54,12 +54,14 @@ Then *Create pattern*. The pattern's page has the same *Original* and *Pattern* 
 - *Shapes* (U): line, rectangle or ellipse, outlined at the brush size or filled. Drag from end to end; Shift keeps it straight or square.
 - *Mirror* (M): paints, erases and draws shapes and other stitches in two or four places at once, across the middle of the design.
 - *Stitched* (D): click or drag over full stitches to mark them done. They turn pale, each thread shows how many are left, and the progress is saved with the pattern. Changing a stitch clears its mark.
+- Shift and click with *Paint* or *Erase* draws a straight line from the last square.
 - Alt and click picks up a colour without leaving the tool you're using. The dashed lines and arrows mark the centre of the design (untick *Centre* to hide them).
 - *Pattern* menu: *Tidy stray stitches* merges lone stitches (or pairs) into their surroundings, across the pattern or inside a selection. *Canvas size* adds squares to any side, or trims them; the photo stays lined up with the stitches.
 - *Sort* orders the thread list by DMC number, stitch count or colour; the printed key follows it. *Merge similar threads* lists shades that look almost the same and moves one onto the other.
 - *Strands* (on the right): how many strands each kind of stitch uses. The skein estimates follow it.
 - Ctrl+Z undoes and Ctrl+Y redoes. Space and drag (or two fingers) moves around; Ctrl and scroll (or pinch) zooms.
 - Without a mouse: Tab to the pattern, move with the arrow keys (Shift moves 10) and press Enter to use the tool.
+- Press ? for the help, with a table of every shortcut.
 
 **Stitching.** *Start stitching* on a pattern's page (or *Stitch* in the list) opens stitch mode: the chart, and nothing that can change the design.
 

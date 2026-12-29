@@ -29,6 +29,9 @@
   const DRAFT_MS = 400; // how often, at most, the local draft is rewritten while editing
   const OUTSIDE = -2; // in a clip: a cell that wasn't selected, so pasting leaves it alone
   const CLIPBOARD_KEY = "crossstitched:clipboard";
+  const CLICK_PX = 4; // a press that moves less than this is a click, not a drag
+  // Ctrl and click is a right-click on a Mac.
+  const MAC = /Mac/.test(navigator.platform);
   const TOOL_FACES_KEY = "crossstitched:tool-faces"; // which tool each shared button shows, for the session
 
   // Pure helpers, exposed on window.CrossStitchedEditor for testing.
@@ -791,8 +794,13 @@
       this.highlight = null;
       this.selection = null; // Uint8Array, 1 for each selected cell
       this.selBounds = null; // {x0, y0, x1, y1}, x1 and y1 exclusive
-      this.selDrag = null; // a rectangle being dragged out
-      this.floating = null; // a clip being placed: {clip, x, y, ax, ay, lifted}
+      this.selDrag = null; // a rectangle being dragged out: {sx, sy, ex, ey, mode}
+      // A clip being placed: {clip, x, y, ax, ay, lifted, standing}. `standing`: lifted by a
+      // button or key rather than a drag, so it waits to be placed.
+      this.floating = null;
+      this.pressAt = null; // while drawing a selection: where it began on screen, {x, y, moved}
+      this.strokeEnd = null; // the last square painted or erased: Shift and click draws from it
+      this.heldBySelection = false; // the stroke met squares outside the selection
       this.pasteErases = false;
       this.layers = null; // {half, quarter, threeQuarter, back, knot}: never changed in place
       this.partialAt = new Map(); // cell index -> [{kind, s}]
@@ -818,7 +826,7 @@
       this.stamp = null; // the Stamp tool's source: {x, y, dx, dy}; dx and dy set by the first stroke
       this.stampArmed = false; // the next click sets the source
       this.stampFrom = null; // while a stamp stroke runs: the pattern as it was when it began
-      this.lassoDrag = null; // a lasso being drawn: {points, add}
+      this.lassoDrag = null; // a lasso being drawn: {points, mode}
       this.blendDrag = null; // a gradient being dragged out: {sx, sy, ex, ey, constrain}
       this.colourB = NO_STITCH; // the thread used before this one: where a gradient starts
       this.text = "";
@@ -975,6 +983,8 @@
     }
 
     beginStroke() {
+      this.settle();
+      this.heldBySelection = false;
       this.stroke = new Map();
       this.doneStroke = new Map();
       this.strokeLayers = this.layers;
@@ -1075,7 +1085,12 @@
     }
 
     undo() {
-      if (this.floating) this.cancelFloating();
+      if (this.floating) {
+        // Taking back a move, turn or nudge that isn't down yet is the whole undo.
+        const { lifted } = this.floating;
+        this.cancelFloating();
+        if (lifted) return;
+      }
       if (this.stroke) this.endStroke();
       const step = this.undoStack.pop();
       if (!step) return;
@@ -1232,14 +1247,15 @@
       this.endStroke();
     }
 
-    /** Backstitch: each click adds a point; clicking the last point again, Enter or Esc ends. */
+    /** Backstitch: each click adds a point; clicking the last point again, a right-click
+     * or Enter ends. Backspace takes the last point back, and Esc drops the line. */
     backstitchClick(p) {
       if (p.x < 0 || p.y < 0 || p.x > this.w || p.y > this.h) return;
       const line = this.line;
       if (!line) {
         if (!this.usable(this.colour)) return;
         this.line = { t: this.colour, points: [[p.x, p.y]] };
-        this.say("Click or tap the next point. Tap the last point again, or press Enter or Finish line, to finish.");
+        this.say("Click or tap the next point. To finish, right-click, press Enter or choose Finish line. Backspace takes back a point; Esc cancels.");
       } else {
         const [lx, ly] = line.points[line.points.length - 1];
         if (lx === p.x && ly === p.y) this.finishLine();
@@ -1267,6 +1283,24 @@
         this.setLayers(this.withLayers({ back: [...this.layers.back, ...lines] }));
         this.endStroke();
       }
+      this.requestRender();
+    }
+
+    /** Drop the line being drawn, stitching none of it. */
+    cancelLine() {
+      this.line = null;
+      this.updateFinishButton();
+      this.say("Line cancelled.");
+      this.requestRender();
+    }
+
+    /** Take back the last point of the line being drawn; with its only point, the line goes. */
+    removeLinePoint() {
+      if (this.line.points.length < 2) {
+        this.cancelLine();
+        return;
+      }
+      this.line.points.pop();
       this.requestRender();
     }
 
@@ -2008,16 +2042,39 @@
         }
         // Erasing one colour only leaves the other kinds of stitch alone.
         if (this.tool === "erase" && this.lock !== "first") {
-          this.eraseLayersIn(x0, y0, x0 + this.brush, y0 + this.brush);
+          if (this.selection) this.eraseSelectedLayersIn(x0, y0);
+          else this.eraseLayersIn(x0, y0, x0 + this.brush, y0 + this.brush);
+        }
+      }
+    }
+
+    /** Erase the other kinds of stitch under the brush, in its selected squares only. */
+    eraseSelectedLayersIn(x0, y0) {
+      const n = this.brush;
+      const open = (x, y) =>
+        x >= x0 && y >= y0 && x < x0 + n && y < y0 + n && (!this.inGrid({ x, y }) || this.isSelected({ x, y }));
+      for (let y = y0; y < y0 + n; y++) {
+        for (let x = x0; x < x0 + n; x++) {
+          if (!this.isSelected({ x, y })) continue;
+          this.eraseLayersIn(x, y, x + 1, y + 1);
+          // With each neighbour too, for backstitch along the side they share.
+          if (open(x + 1, y)) this.eraseLayersIn(x, y, x + 2, y + 1);
+          if (open(x, y + 1)) this.eraseLayersIn(x, y, x + 1, y + 2);
+          if (open(x - 1, y)) this.eraseLayersIn(x - 1, y, x + 1, y + 1);
+          if (open(x, y - 1)) this.eraseLayersIn(x, y - 1, x + 1, y + 1);
         }
       }
     }
 
     // Paint over: what the painting tools may change
 
-    /** Whether Paint over lets a tool change square `i`. "Empty squares" doesn't hold Erase
-     * back, which would then do nothing at all. */
+    /** Whether the selection and Paint over let a tool change square `i`. "Empty squares"
+     * doesn't hold Erase back, which would then do nothing at all. */
     lockAllows(i) {
+      if (this.selection && !this.selection[i]) {
+        this.heldBySelection = true;
+        return false;
+      }
       if (this.lock === "any") return true;
       const empty = this.cells[i] === NO_STITCH && !this.partialAt.has(i);
       if (this.lock === "empty") return this.tool === "erase" || empty;
@@ -2035,9 +2092,17 @@
       this.updateControls();
     }
 
-    /** Say why a stroke did nothing, when Paint over is the likely reason. Returns whether
-     * it said so. */
+    selectionNote() {
+      this.say("Nothing changed: that's outside the selection. Press Esc, or click the pattern with Select, to deselect.");
+    }
+
+    /** Say why a stroke did nothing, when the selection or Paint over is the likely reason.
+     * Returns whether it said so. */
     lockNote() {
+      if (this.heldBySelection) {
+        this.selectionNote();
+        return true;
+      }
       if (this.lock === "any" || !["paint", "erase", "shape", "stamp"].includes(this.tool)) return false;
       const names = { empty: "Empty squares", first: "Start colour" };
       this.say(`Nothing changed: Paint over is set to “${names[this.lock]}”.`);
@@ -2425,7 +2490,10 @@
         if (this.colour === NO_STITCH || this.cells[i] === this.colour || this.partialAt.has(i)) return false;
         // With a selection, the fill stays inside it; a click outside it fills nothing.
         const sel = this.selection;
-        if (sel && !sel[i]) return false;
+        if (sel && !sel[i]) {
+          this.selectionNote();
+          return false;
+        }
         // Cells with partial stitches are walls, so a fill never wipes them out.
         const walls = Int16Array.from(this.cells);
         for (const j of this.partialAt.keys()) walls[j] = -3;
@@ -2439,8 +2507,20 @@
       this.lastCell = c;
       this.doneMarking = null;
       this.setLockKey(c);
+      if (e?.shiftKey && this.strokeEnd && (this.tool === "paint" || this.tool === "erase")) {
+        // A straight line from where the last stroke ended.
+        this.lastCell = this.strokeEnd;
+        this.continueStroke(c);
+      }
       this.dab(c);
       return true;
+    }
+
+    /** The end of a stroke by hand, remembered so Shift and click can draw on from it. */
+    finishStroke() {
+      if (this.tool === "paint" || this.tool === "erase") this.strokeEnd = this.lastCell;
+      this.stampFrom = null;
+      this.endStroke();
     }
 
     continueStroke(c) {
@@ -2464,7 +2544,10 @@
         this.backSel = null;
         this.backPoint = null;
       }
-      if (!this.selecting(tool) && this.floating) this.cancelFloating();
+      if (!this.selecting(tool) && this.floating) {
+        if (this.floating.standing) this.placeFloating();
+        else this.cancelFloating();
+      }
       if (!this.selecting(tool)) this.selDrag = null;
       if (tool !== "lasso") this.lassoDrag = null;
       if (tool !== "shape") this.shapeDrag = null;
@@ -2827,6 +2910,7 @@
       ctx.globalAlpha = 0.8;
       ctx.fillStyle = this.palette[this.colour].hex;
       for (const i of this.shapeIndices()) {
+        if (this.selection && !this.selection[i]) continue;
         const x = i % this.w;
         const y = (i - x) / this.w;
         ctx.fillRect(gx(x), gy(y), gx(x + 1) - gx(x), gy(y + 1) - gy(y));
@@ -3008,6 +3092,23 @@
         compare.addEventListener("blur", () => this.setComparing(false));
       }
 
+      // A dropdown used with the mouse hands the keyboard back to the pattern, or it would
+      // swallow every shortcut. One worked from the keyboard keeps it.
+      for (const select of root.querySelectorAll("select")) {
+        if (select.closest("dialog")) continue;
+        let byPointer = false;
+        select.addEventListener("pointerdown", () => {
+          byPointer = true;
+        });
+        select.addEventListener("keydown", () => {
+          byPointer = false;
+        });
+        select.addEventListener("change", () => {
+          if (byPointer) this.canvas.focus({ preventScroll: true });
+          byPointer = false;
+        });
+      }
+
       const canvas = this.canvas;
       canvas.addEventListener("pointerdown", (e) => this.onPointerDown(e));
       canvas.addEventListener("pointermove", (e) => this.onPointerMove(e));
@@ -3049,6 +3150,7 @@
       // makes closing the tab mid-edit safe, so the "leave page?" prompt is only needed when
       // the browser won't keep one.
       const leaving = () => {
+        this.settle();
         if (this.edits === this.savedEdits && !this.viewChanged) return;
         if (this.edits !== this.savedEdits) this.writeDraft();
         this.save();
@@ -3058,6 +3160,7 @@
         if (document.visibilityState === "hidden") leaving();
       });
       window.addEventListener("beforeunload", (e) => {
+        this.settle();
         if (this.edits === this.savedEdits) return;
         this.writeDraft();
         if (!this.draftOk) e.preventDefault();
@@ -3606,6 +3709,7 @@
       this.selection = null;
       this.selBounds = null;
       this.selDrag = null;
+      this.strokeEnd = null;
       this.keyCursor = null;
       this.hover = null;
       this.w = s.w;
@@ -3825,7 +3929,15 @@
 
       if (this.pointers.size === 2) {
         // A second finger: whatever the first started becomes a pinch.
-        this.cancelStroke();
+        if (this.floating?.lifted) {
+          // One turned or nudged stays lifted while zooming; one just grabbed goes back.
+          if (!this.floating.standing) this.cancelFloating();
+          this.drawing = null;
+          this.press = null;
+        } else {
+          this.cancelStroke();
+        }
+        this.selDrag = null;
         const [a, b] = [...this.pointers.values()];
         this.gesture = {
           kind: "pinch",
@@ -3845,6 +3957,10 @@
         this.gesture = { kind: "pan", last: this.localPoint(e) };
         this.updateCursor();
         e.preventDefault();
+        return;
+      }
+      if (this.line && (e.button === 2 || (MAC && e.ctrlKey && e.button === 0))) {
+        this.finishLine();
         return;
       }
       if (e.button !== 0) return;
@@ -3927,8 +4043,7 @@
         else if (this.blendDrag) this.commitBlend();
         else {
           if (this.stroke && !this.stroke.size && this.strokeLayers === this.layers) this.lockNote();
-          this.stampFrom = null;
-          this.endStroke();
+          if (this.stroke) this.finishStroke();
         }
         this.doneMarking = null;
       }
@@ -3966,12 +4081,12 @@
     onKeyDown(e) {
       if (this.root.querySelector("dialog[open]")) return;
       const t = e.target;
+      const mod = e.ctrlKey || e.metaKey;
       const typing =
         t.isContentEditable ||
         t.tagName === "TEXTAREA" ||
-        t.tagName === "SELECT" ||
+        (t.tagName === "SELECT" && !mod) || // Undo and the like still work from a dropdown
         (t.tagName === "INPUT" && !["checkbox", "radio", "button"].includes(t.type));
-      const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
 
       if (mod && key === "s") {
@@ -4001,9 +4116,9 @@
       }
       if (mod || e.altKey) return;
 
+      const step = e.shiftKey ? 10 : 1;
+      const moves = { arrowleft: [-step, 0], arrowright: [step, 0], arrowup: [0, -step], arrowdown: [0, step] };
       if (this.floating) {
-        const step = e.shiftKey ? 10 : 1;
-        const moves = { arrowleft: [-step, 0], arrowright: [step, 0], arrowup: [0, -step], arrowdown: [0, step] };
         if (moves[key]) this.nudgeFloating(...moves[key]);
         else if (key === "enter") this.placeFloating();
         else if (key === "escape") this.cancelFloating();
@@ -4013,6 +4128,13 @@
         else if (key === " ") return this.onSpace(e, t);
         else return;
         e.preventDefault();
+        return;
+      }
+      // Before the selection's keys: a line being drawn is what they're for.
+      if (this.line && ["escape", "backspace", "delete"].includes(key)) {
+        e.preventDefault();
+        if (key === "escape") this.cancelLine();
+        else this.removeLinePoint();
         return;
       }
       if (this.editingBack && this.backSel) {
@@ -4029,6 +4151,12 @@
           this.say("");
           return;
         }
+      }
+      if (this.selection && this.selecting() && moves[key] && !this.selDrag && !this.lassoDrag) {
+        e.preventDefault();
+        this.floatSelection();
+        this.nudgeFloating(...moves[key]);
+        return;
       }
       if (this.selection && this.selecting() && key === "r") {
         e.preventDefault();
@@ -4062,7 +4190,7 @@
         this.requestRender();
         return;
       }
-      if (this.line && (key === "enter" || key === "escape")) {
+      if (this.line && key === "enter") {
         e.preventDefault();
         this.finishLine();
         return;
@@ -4135,8 +4263,7 @@
       if (this.startTool(c, e)) {
         const idle = !this.stroke.size && this.strokeLayers === this.layers;
         if (!(idle && this.lockNote())) this.describeCell(c);
-        this.stampFrom = null;
-        this.endStroke();
+        this.finishStroke();
       } else if (!["stamp", "text", "hand"].includes(this.tool)) {
         // Those three have said what happened, or have nothing to say.
         this.describeCell(c);
@@ -4216,17 +4343,25 @@
       return { x: clamp(c.x, 0, this.w - 1), y: clamp(c.y, 0, this.h - 1) };
     }
 
-    selectRect(x0, y0, x1, y1, add) {
-      if (!add || !this.selection) {
-        this.selection = new Uint8Array(this.w * this.h);
-        this.selBounds = null;
+    /** What a new selection does to the one there: Alt takes away, Shift adds. */
+    selectMode(e) {
+      return e.altKey ? "subtract" : e.shiftKey ? "add" : "replace";
+    }
+
+    /** Select the squares in `mask`, or add them to the selection, or take them out of it. */
+    combineSelection(mask, mode) {
+      const old = this.selection;
+      if (mode === "subtract") {
+        this.setSelectionMask(old && old.map((v, i) => (v && !mask[i] ? 1 : 0)));
+      } else {
+        this.setSelectionMask(mode === "add" && old ? old.map((v, i) => v | mask[i]) : mask);
       }
-      for (let y = y0; y < y1; y++) this.selection.fill(1, y * this.w + x0, y * this.w + x1);
-      const b = this.selBounds;
-      this.selBounds = b
-        ? { x0: Math.min(b.x0, x0), y0: Math.min(b.y0, y0), x1: Math.max(b.x1, x1), y1: Math.max(b.y1, y1) }
-        : { x0, y0, x1, y1 };
-      this.selectionChanged();
+    }
+
+    selectRect(x0, y0, x1, y1, mode = "replace") {
+      const mask = new Uint8Array(this.w * this.h);
+      for (let y = y0; y < y1; y++) mask.fill(1, y * this.w + x0, y * this.w + x1);
+      this.combineSelection(mask, mode);
     }
 
     /** What the wand compares: a square's full stitch, or for a square of partial stitches
@@ -4238,17 +4373,17 @@
     }
 
     /** Select the squares like the one clicked: those touching it, or every one. */
-    wandSelect(c, add) {
+    wandSelect(c, mode = "replace") {
       const keys = this.wandKeys();
       const start = c.y * this.w + c.x;
-      const mask = add && this.selection ? Uint8Array.from(this.selection) : new Uint8Array(this.w * this.h);
+      const mask = new Uint8Array(this.w * this.h);
       if (this.wandEverywhere) {
         const k = keys[start];
         for (let i = 0; i < keys.length; i++) if (keys[i] === k) mask[i] = 1;
       } else {
         for (const i of floodRegion(keys, this.w, this.h, start)) mask[i] = 1;
       }
-      this.setSelectionMask(mask);
+      this.combineSelection(mask, mode);
     }
 
     /** Select exactly the squares set in `mask` (null or empty selects nothing). */
@@ -4276,7 +4411,7 @@
     selectAll() {
       if (this.floating) return;
       if (!this.selecting()) this.setTool("select");
-      this.selectRect(0, 0, this.w, this.h, false);
+      this.selectRect(0, 0, this.w, this.h);
     }
 
     clearSelection() {
@@ -4325,9 +4460,7 @@
 
     /** Select what the lasso went round, its own squares included. */
     lassoSelect(lasso) {
-      const mask = enclosedMask(lasso.points, this.w, this.h);
-      if (lasso.add && this.selection) for (let i = 0; i < mask.length; i++) if (this.selection[i]) mask[i] = 1;
-      this.setSelectionMask(mask);
+      this.combineSelection(enclosedMask(lasso.points, this.w, this.h), lasso.mode);
     }
 
     focusText() {
@@ -4570,6 +4703,12 @@
       this.requestRender();
     }
 
+    /** Put down a selection that is still lifted, before anything that would otherwise see the
+     * pattern without it: a save, another change, leaving the page. */
+    settle() {
+      if (this.floating?.lifted) this.placeFloating();
+    }
+
     moveFloatingTo(c) {
       const f = this.floating;
       const x = c.x - f.ax;
@@ -4594,6 +4733,7 @@
       if (!this.selection) return null;
       const b = this.selBounds;
       this.liftSelection({ x: Math.floor((b.x0 + b.x1 - 1) / 2), y: Math.floor((b.y0 + b.y1 - 1) / 2) });
+      this.floating.standing = true;
       this.say("Turn or flip it again, drag or nudge it, then click or press Enter to place. Esc puts it back.");
       return this.floating;
     }
@@ -4794,22 +4934,25 @@
         this.press = { x: c.x, y: c.y, moved: false };
         return true;
       }
-      if (!e.shiftKey && this.isSelected(c)) {
+      const mode = this.selectMode(e);
+      if (mode === "replace" && this.isSelected(c)) {
         this.press = { x: c.x, y: c.y, moved: false };
         this.liftSelection(c);
         return true;
       }
       if (this.tool === "wand") {
-        if (this.inGrid(c)) this.wandSelect(c, e.shiftKey);
+        if (this.inGrid(c)) this.wandSelect(c, mode);
+        else if (mode === "replace") this.clearSelection();
         return false;
       }
       const start = this.clampCell(c);
+      this.pressAt = { x: e.clientX, y: e.clientY, moved: false };
       if (this.tool === "lasso") {
-        this.lassoDrag = { points: [[start.x, start.y]], add: e.shiftKey };
+        this.lassoDrag = { points: [[start.x, start.y]], mode };
         this.requestRender();
         return true;
       }
-      this.selDrag = { sx: start.x, sy: start.y, ex: start.x, ey: start.y, add: e.shiftKey };
+      this.selDrag = { sx: start.x, sy: start.y, ex: start.x, ey: start.y, mode };
       this.requestRender();
       return true;
     }
@@ -4823,6 +4966,8 @@
         if (pressed && this.press && (c.x !== this.press.x || c.y !== this.press.y)) this.press.moved = true;
         return;
       }
+      const from = this.pressAt;
+      if (pressed && from && Math.hypot(e.clientX - from.x, e.clientY - from.y) >= CLICK_PX) from.moved = true;
       if (pressed && this.selDrag) {
         const end = this.clampCell(c);
         this.selDrag.ex = end.x;
@@ -4844,12 +4989,12 @@
       this.press = null;
       const f = this.floating;
       if (f) {
-        if (f.lifted) {
+        if (f.lifted && !f.standing) {
           if (press && !press.moved) {
             // A click inside the selection without dragging: put it back and deselect, or
             // with the wand, select by that square afresh.
             this.cancelFloating();
-            if (this.tool === "wand") this.wandSelect(press, false);
+            if (this.tool === "wand") this.wandSelect(press);
             else this.clearSelection();
           } else {
             this.placeFloating();
@@ -4861,20 +5006,28 @@
         return;
       }
       const lasso = this.lassoDrag;
+      const d = this.selDrag;
+      const clicked = !this.pressAt?.moved;
+      this.pressAt = null;
       this.lassoDrag = null;
+      this.selDrag = null;
+      // A click selects nothing: it lets go of the selection. With Shift or Alt it adds or
+      // takes away the one square.
+      if (clicked && (lasso || d)?.mode === "replace") {
+        this.clearSelection();
+        return;
+      }
       if (lasso) {
         this.lassoSelect(lasso);
         return;
       }
-      const d = this.selDrag;
-      this.selDrag = null;
       if (!d) return;
       this.selectRect(
         Math.min(d.sx, d.ex),
         Math.min(d.sy, d.ey),
         Math.max(d.sx, d.ex) + 1,
         Math.max(d.sy, d.ey) + 1,
-        d.add,
+        d.mode,
       );
     }
 
@@ -5068,7 +5221,9 @@
       if (this.draftTimer) return;
       this.draftTimer = setTimeout(() => {
         this.draftTimer = null;
-        if (this.edits !== this.savedEdits) this.writeDraft();
+        // Not while a selection is lifted: the draft would have a hole in it.
+        if (this.floating?.lifted) this.scheduleDraft();
+        else if (this.edits !== this.savedEdits) this.writeDraft();
       }, DRAFT_MS);
     }
 
@@ -5126,6 +5281,7 @@
       if (this.saving || !this.cells) return;
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
+      this.settle();
       if (this.stroke) this.endStroke();
       const edits = this.edits;
       if (edits === this.savedEdits && !this.viewChanged) return;
